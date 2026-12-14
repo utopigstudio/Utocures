@@ -40,21 +40,21 @@ class EmployeeTimeRecordExport implements WithMultipleSheets
     public function sheets(): array
     {
         return [
-            new BaseExport(
+            new EmployeeTimeRecordSheet(
                 $this->employeesWithClientsRows(),
                 'employee_time_records',
                 self::EMPLOYEES_WITH_CLIENTS_FIELDS,
                 $this->preRows,
                 __('employee_time_records.sheet_employees_clients'),
             ),
-            new BaseExport(
+            new EmployeeTimeRecordSheet(
                 $this->clientsWithEmployeesRows(),
                 'employee_time_records',
                 self::CLIENTS_WITH_EMPLOYEES_FIELDS,
                 $this->preRows,
                 __('employee_time_records.sheet_clients_employees'),
             ),
-            new BaseExport(
+            new EmployeeTimeRecordSheet(
                 $this->employeesSimpleRows(),
                 'employee_time_records',
                 self::EMPLOYEES_SIMPLE_FIELDS,

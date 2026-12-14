@@ -150,7 +150,7 @@ class Employee extends Model implements AuditableContract
             return __('employee_time_records.not_applicable');
         }
 
-        $totalMinutes = $this->assignedHours->append('programmed_hours')->sum('programmed_hours');
+        $totalMinutes = $this->assignedHours->sum('programmed_hours');
 
         return sprintf('%02d:%02d', floor($totalMinutes / 60), $totalMinutes % 60);
     }
@@ -160,7 +160,7 @@ class Employee extends Model implements AuditableContract
      */
     public function getRegisteredHoursAttribute(): ?string
     {
-        $totalMinutes = $this->timeRecords->append('registered_hours')->sum('registered_hours');
+        $totalMinutes = $this->timeRecords->sum('registered_hours');
 
         return sprintf('%02d:%02d', floor($totalMinutes / 60), $totalMinutes % 60);
     }

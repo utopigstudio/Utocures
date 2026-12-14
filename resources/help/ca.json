@@ -1283,7 +1283,7 @@
         "effects": [
             "02:30 significa dues hores i trenta minuts. No significa 2,30 hores.",
             "La ubicació desada és la d’entrada o sortida. Corregir una hora no torna a localitzar el mòbil.",
-            "Una feina que comença fora del període consultat pot comptar-se de manera diferent a Tauler i a la llista. Revisa les dates si els totals no coincideixen.",
+            "Cada període suma només la part del fitxatge tancat que li correspon. La durada es calcula amb les hores d’entrada i sortida que veus a la pantalla, al minut.",
             "L’Excel exportat utilitza sempre les hores ja corregides, no les originals: una correcció desada es reflecteix també a l’exportació.",
             "Els fitxatges lliures del personal administratiu apareixen com a Jornada administrativa. A l’agrupació per client són a Sense client · Jornada administrativa i les hores assignades figuren com a No escau. També s’inclouen al calendari i les exportacions. Administració pot corregir-los indicant un motiu, inclosa una sortida oblidada."
         ],

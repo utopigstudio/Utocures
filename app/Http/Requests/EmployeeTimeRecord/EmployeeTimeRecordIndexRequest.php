@@ -11,6 +11,18 @@ class EmployeeTimeRecordIndexRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        if ($this->input('view') === 'calendar') {
+            return;
+        }
+
+        $this->merge([
+            'filter_start' => $this->input('filter_start') ?? today()->startOfMonth()->toDateString(),
+            'filter_end' => $this->input('filter_end') ?? today()->endOfMonth()->toDateString(),
+        ]);
+    }
+
     public function rules(): array
     {
         return [
@@ -18,8 +30,8 @@ class EmployeeTimeRecordIndexRequest extends FormRequest
             'sort' => 'in:id,nif,name,email,phone,created_at',
             'dir' => 'in:asc,desc',
             'filter_search' => 'nullable|string',
-            'filter_start' => 'nullable|date',
-            'filter_end' => 'nullable|date',
+            'filter_start' => 'nullable|date_format:Y-m-d',
+            'filter_end' => 'nullable|date_format:Y-m-d|after_or_equal:filter_start',
             'filter_date' => 'nullable|date_format:Y-m-d',
             'group_by' => 'nullable|in:employee,client',
             'view' => 'nullable|in:list,calendar',

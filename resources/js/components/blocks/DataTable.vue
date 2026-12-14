@@ -22,6 +22,7 @@ interface Props<T = any> {
   inlineActions?: Array<string>
   resource?: string
   deleteDescription?: string
+  downloadDisabled?: boolean
   deleteRouteParams?: (payload: Record<string, any>) => string
   cardClass?: string
   striped?: boolean
@@ -320,7 +321,7 @@ function toggleRow(row: any) {
           </table>
         </div>
         <div v-if="isExportable && (isPaginated(props.items) && props.items.total > 0)" class="flex items-center justify-end -mt-4 -mb-4">
-          <Button @click="$emit('download-excel')" variant="secondary">
+          <Button :disabled="props.downloadDisabled" @click="$emit('download-excel')" variant="secondary">
             {{ $t('layout.download_excel') }}
           </Button>
         </div>

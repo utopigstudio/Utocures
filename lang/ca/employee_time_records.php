@@ -2,6 +2,9 @@
 
 return [
     'reopen_inactive' => 'No pots reobrir el fitxatge d’una empleada desactivada.',
+    'negative_duration' => 'La sortida no pot ser anterior a l’entrada.',
+    'future_entry' => 'L’entrada d’un fitxatge obert no pot ser en el futur.',
+    'overlap' => 'Aquest interval se solapa amb un altre fitxatge de la mateixa empleada.',
     'only_today' => 'Només pots iniciar el registre horari de treballs assignats per a avui.',
     'client_summary' => 'Hores treballades per client',
     'client_summary_help' => 'Total del mes seleccionat en hores i minuts. Només inclou fitxatges finalitzats.',
@@ -77,6 +80,8 @@ return [
     'sheet_employees_clients' => 'Empleades i clients',
     'sheet_clients_employees' => 'Clients i empleades',
     'sheet_employees_simple' => 'Empleades',
+    'filter_date_required' => 'Selecciona una data per aplicar l’interval.',
+    'filter_range_invalid' => 'La data de fi ha de ser igual o posterior a la d’inici.',
     'location_not_supported' => 'El teu dispositiu o navegador no permet obtenir la ubicació.',
     'location_permission_required' => 'Has de permetre l\'accés a la ubicació per fitxar.',
     'location_unavailable' => 'No s\'ha pogut obtenir la teva ubicació. Revisa el GPS o la connexió i torna-ho a provar.',

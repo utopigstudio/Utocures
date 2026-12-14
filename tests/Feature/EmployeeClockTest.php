@@ -142,7 +142,7 @@ test('worked hours summarize all completed monthly records per client independen
         ->assertOk()->assertInertia(fn (Assert $page) => $page
         ->where('time_records.current_page', 2)
         ->where('client_summary', [
-            ['client_id' => $client->id, 'client_name' => 'Client A', 'registered_minutes' => 570],
+            ['client_id' => $client->id, 'client_name' => 'Client A', 'registered_minutes' => 510],
             ['client_id' => $secondClient->id, 'client_name' => 'Client B', 'registered_minutes' => 45],
             ['client_id' => null, 'client_name' => __('employee_time_records.without_client'), 'registered_minutes' => 60],
         ]));
@@ -460,6 +460,98 @@ test('a reopened free session accepts a new exit location', function () {
         'employee_time_record_id' => $record->id, 'latitude' => 41, 'longitude' => 2, 'accuracy_meters' => null, 'position_captured_at' => null,
     ]);
 });
+
+test('corrections check other clock modes across midnight and allow adjacent sessions', function () {
+    $employee = clockEmployee();
+    $record = $employee->timeRecords()->create([
+        'date_in' => '2026-10-20', 'time_in' => '21:00:28', 'date_out' => '2026-10-20', 'time_out' => '22:10:17',
+    ]);
+    $employee->timeRecords()->create([
+        'assigned_hour_id' => scheduledClockWork($employee, '2026-10-20')->id,
+        'date_in' => '2026-10-20', 'time_in' => '23:00:00', 'date_out' => '2026-10-21', 'time_out' => '01:00:00',
+    ]);
+    clockEmployee('free', 'other@test.es')->timeRecords()->create(['date_in' => '2026-10-20', 'time_in' => '22:30:00']);
+    $payload = ['date_in' => '2026-10-20', 'time_in' => '21:00', 'modification_reason' => 'Review'];
+    $url = route('employee-time-records.update', $record);
+    $this->actingAs(User::factory()->create(['role' => UserRole::ADMIN]));
+
+    $this->put($url, [...$payload, 'date_out' => '2026-10-21', 'time_out' => '00:01'])
+        ->assertSessionHasErrors(['time_out' => __('employee_time_records.overlap')]);
+    $this->assertDatabaseHas('employee_time_records', ['id' => $record->id, 'time_out' => '22:10:17']);
+    $this->assertDatabaseMissing('audits', ['auditable_id' => $record->id, 'event' => 'updated']);
+
+    $this->put($url, [...$payload, 'date_out' => '2026-10-20', 'time_out' => '23:00'])->assertSessionHasNoErrors();
+
+    $this->assertDatabaseHas('employee_time_records', ['id' => $record->id, 'time_in' => '21:00:28', 'time_out' => '23:00:00']);
+    $audit = $record->audits()->where('event', 'updated')->sole();
+    expect($audit->old_values)->toBe(['time_out' => '22:10:17']);
+    expect($audit->new_values)->toBe(['time_out' => '23:00:00', 'modification_reason' => 'Review']);
+});
+
+test('a corrected visit cannot extend into an open session', function () {
+    $employee = clockEmployee('work');
+    $record = $employee->timeRecords()->create([
+        'assigned_hour_id' => scheduledClockWork($employee, '2026-10-21')->id,
+        'date_in' => '2026-10-21', 'time_in' => '06:00:00', 'date_out' => '2026-10-21', 'time_out' => '07:00:01',
+    ]);
+    $employee->timeRecords()->create(['date_in' => '2026-10-21', 'time_in' => '08:00:00']);
+
+    $this->actingAs(User::factory()->create(['role' => UserRole::ADMIN]))->put(route('employee-time-records.update', $record), [
+        'date_in' => '2026-10-21', 'time_in' => '06:00', 'date_out' => '2026-10-21', 'time_out' => '08:01', 'modification_reason' => 'Review',
+    ])->assertSessionHasErrors(['time_out' => __('employee_time_records.overlap')]);
+
+    $this->assertDatabaseHas('employee_time_records', ['id' => $record->id, 'time_out' => '07:00:01']);
+});
+
+test('reopening cannot cover a later completed session or start in the future', function (string $mode) {
+    $employee = clockEmployee($mode);
+    $workId = $mode === 'work' ? scheduledClockWork($employee, '2026-10-21')->id : null;
+    $record = $employee->timeRecords()->create([
+        'assigned_hour_id' => $workId, 'date_in' => '2026-10-21', 'time_in' => '06:00:00', 'date_out' => '2026-10-21', 'time_out' => '07:00:00',
+    ]);
+    $employee->timeRecords()->create([
+        'assigned_hour_id' => $workId, 'date_in' => '2026-10-21', 'time_in' => '07:00:00', 'date_out' => '2026-10-21', 'time_out' => '08:00:00',
+    ]);
+    $this->actingAs(User::factory()->create(['role' => UserRole::ADMIN]));
+    $payload = ['date_in' => '2026-10-21', 'modification_reason' => 'Review'];
+    $url = route('employee-time-records.update', $record);
+
+    $this->put($url, [...$payload, 'time_in' => '06:00'])->assertSessionHasErrors(['time_out' => __('employee_time_records.overlap')]);
+    $this->put($url, [...$payload, 'time_in' => '09:01'])->assertSessionHasErrors(['time_in' => __('employee_time_records.future_entry')]);
+
+    $this->assertDatabaseHas('employee_time_records', ['id' => $record->id, 'time_out' => '07:00:00']);
+})->with(['free', 'work']);
+
+test('corrections account for recorded seconds when comparing entry and exit', function () {
+    $employee = clockEmployee();
+    $record = $employee->timeRecords()->create([
+        'date_in' => '2026-10-21', 'time_in' => '08:04:25', 'date_out' => '2026-10-21', 'time_out' => '08:10:48',
+    ]);
+    $payload = ['date_in' => '2026-10-21', 'date_out' => '2026-10-21', 'modification_reason' => 'Review'];
+    $url = route('employee-time-records.update', $record);
+    $this->actingAs(User::factory()->create(['role' => UserRole::ADMIN]));
+
+    $this->put($url, [...$payload, 'time_in' => '08:04', 'time_out' => '08:04'])
+        ->assertSessionHasErrors(['time_out' => __('employee_time_records.negative_duration')]);
+    $this->put($url, [...$payload, 'time_in' => '08:05', 'time_out' => '08:10'])->assertSessionHasNoErrors();
+
+    $this->assertDatabaseHas('employee_time_records', ['id' => $record->id, 'time_in' => '08:05:00', 'time_out' => '08:10:48']);
+});
+
+test('employees cannot close a session before its recorded entry', function (string $mode) {
+    $employee = clockEmployee($mode);
+    $work = $mode === 'work' ? scheduledClockWork($employee, '2026-10-21') : null;
+    $record = $employee->timeRecords()->create([
+        'assigned_hour_id' => $work?->id, 'date_in' => '2026-10-21', 'time_in' => '09:00:05',
+    ]);
+    $this->actingAs($employee->user);
+
+    $response = $work ? $this->post(route('employee.time-record.store', $work))
+        : $this->post(route('employee.clock.store'), ['action' => 'out', 'time_record_id' => $record->id]);
+
+    $response->assertSessionHasErrors(['time_record' => __('employee_time_records.negative_duration')]);
+    $this->assertDatabaseHas('employee_time_records', ['id' => $record->id, 'date_out' => null, 'time_out' => null]);
+})->with(['free', 'work']);
 
 test('missed clock alerts skip administrative employees and deleted clients', function () {
     scheduledClockWork(clockEmployee(), '2026-10-21');

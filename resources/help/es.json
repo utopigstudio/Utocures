@@ -1283,7 +1283,7 @@
         "effects": [
             "02:30 significa dos horas y treinta minutos. No significa 2,30 horas.",
             "La ubicación guardada es la de entrada o salida. Corregir una hora no vuelve a localizar el móvil.",
-            "Un trabajo que empieza fuera del periodo consultado puede contarse de forma distinta en Tablero y en la lista. Revisa sus fechas si los totales no coinciden.",
+            "Cada periodo suma solo la parte del fichaje cerrado que le corresponde. La duración se calcula con las horas de entrada y salida que ves en pantalla, al minuto.",
             "El Excel exportado usa siempre las horas ya corregidas, no las originales: una corrección guardada se refleja también en la exportación.",
             "Los fichajes libres del personal administrativo aparecen como Jornada administrativa. En la agrupación por cliente están en Sin cliente · Jornada administrativa y sus horas asignadas figuran como No aplica. También se incluyen en calendario y exportaciones. Administración puede corregirlos indicando un motivo, incluida una salida olvidada."
         ],

@@ -5,12 +5,14 @@ namespace App\Http\Controllers;
 use App\Exports\EmployeeTimeRecordExport;
 use App\Http\Requests\EmployeeTimeRecord\EmployeeTimeRecordIndexRequest;
 use App\Http\Requests\EmployeeTimeRecord\EmployeeTimeRecordUpdateRequest;
+use App\Models\AssignedHour;
 use App\Models\Client;
 use App\Models\Employee;
 use App\Models\EmployeeTimeRecord;
 use App\Models\Note;
 use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Collection;
@@ -39,8 +41,8 @@ class EmployeeTimeRecordController extends Controller
         $dir = $requestedDir ?? 'desc';
         $filters = [
             'filter_search' => $request->validated('filter_search'),
-            'filter_start' => $request->validated('filter_start') ?? Carbon::now()->startOfMonth()->toDateString(),
-            'filter_end' => $request->validated('filter_end') ?? Carbon::now()->endOfMonth()->toDateString(),
+            'filter_start' => $request->validated('filter_start'),
+            'filter_end' => $request->validated('filter_end'),
             'group_by' => $request->validated('group_by') ?? 'employee',
             'view' => 'list',
         ];
@@ -59,38 +61,68 @@ class EmployeeTimeRecordController extends Controller
 
     public function update(EmployeeTimeRecordUpdateRequest $request, EmployeeTimeRecord $employeeTimeRecord): RedirectResponse
     {
-        $data = $request->validated();
-        DB::transaction(function () use ($employeeTimeRecord, $data): void {
+        DB::transaction(function () use ($employeeTimeRecord, $request): void {
             $employee = Employee::query()->lockForUpdate()->findOrFail($employeeTimeRecord->employee_id);
             $record = $employee->timeRecords()->lockForUpdate()->findOrFail($employeeTimeRecord->id);
-            $this->ensureCorrectionAllowed($employee, $record, $data['time_out'] ?? null);
+            $data = $request->validatedFor($record);
+            $this->ensureCorrectionAllowed($employee, $record, $data);
             $this->saveCorrection($record, $data);
         });
 
         return back()->with('success', 'Registro de tiempo actualizado correctamente.');
     }
 
-    private function ensureCorrectionAllowed(Employee $employee, EmployeeTimeRecord $record, ?string $timeOut): void
+    /** @param  array{date_in: string, time_in: string, date_out?: ?string, time_out?: ?string, modification_reason: string}  $data */
+    private function ensureCorrectionAllowed(Employee $employee, EmployeeTimeRecord $record, array $data): void
     {
-        if ($timeOut !== null) {
+        $start = Carbon::parse($data['date_in'].' '.$data['time_in']);
+        $end = isset($data['time_out']) ? Carbon::parse($data['date_out'].' '.$data['time_out']) : null;
+        $otherRecords = $employee->timeRecords()->whereKeyNot($record->id);
+
+        if ($end) {
+            if ($end->lt($start)) {
+                throw ValidationException::withMessages(['time_out' => __('employee_time_records.negative_duration')]);
+            }
             if ($record->assigned_hour_id && ! $record->time_out) {
                 throw ValidationException::withMessages(['time_out' => __('employee_time_records.employee_must_close_record')]);
             }
+            if ($end->eq($start)) {
+                return;
+            }
 
-            return;
+            $otherRecords->where('date_in', '<=', $end->toDateString());
+        } else {
+            $recordMode = $record->assigned_hour_id ? Employee::TIME_RECORD_WORK : Employee::TIME_RECORD_FREE;
+            if (! $employee->user->is_active) {
+                throw ValidationException::withMessages(['time_out' => __('employee_time_records.reopen_inactive')]);
+            }
+
+            if ($employee->time_record_mode !== $recordMode) {
+                throw ValidationException::withMessages(['time_out' => __('employee_time_records.reopen_mode_mismatch')]);
+            }
+
+            if ((clone $otherRecords)->whereNull('time_out')->exists()) {
+                throw ValidationException::withMessages(['time_out' => __('employee_time_records.active_record_warning')]);
+            }
+
+            if ($start->isFuture()) {
+                throw ValidationException::withMessages(['time_in' => __('employee_time_records.future_entry')]);
+            }
         }
 
-        $recordMode = $record->assigned_hour_id ? Employee::TIME_RECORD_WORK : Employee::TIME_RECORD_FREE;
-        if (! $employee->user->is_active) {
-            throw ValidationException::withMessages(['time_out' => __('employee_time_records.reopen_inactive')]);
-        }
+        $overlaps = $otherRecords
+            ->where(fn ($query) => $query->whereNull('date_out')->orWhere('date_out', '>=', $start->toDateString()))
+            ->select(['date_in', 'time_in', 'date_out', 'time_out'])
+            ->cursor()->contains(function (EmployeeTimeRecord $other) use ($start, $end): bool {
+                $otherStart = $other->date_in->setTimeFromTimeString($other->time_in);
+                $otherEnd = $other->date_out?->setTimeFromTimeString($other->time_out);
 
-        if ($employee->time_record_mode !== $recordMode) {
-            throw ValidationException::withMessages(['time_out' => __('employee_time_records.reopen_mode_mismatch')]);
-        }
+                return (! $end || $otherStart->lt($end))
+                    && (! $otherEnd || ($otherEnd->gt($otherStart) && $otherEnd->gt($start)));
+            });
 
-        if ($employee->timeRecords()->whereKeyNot($record->id)->whereNull('time_out')->exists()) {
-            throw ValidationException::withMessages(['time_out' => __('employee_time_records.active_record_warning')]);
+        if ($overlaps) {
+            throw ValidationException::withMessages(['time_out' => __('employee_time_records.overlap')]);
         }
     }
 
@@ -188,7 +220,7 @@ class EmployeeTimeRecordController extends Controller
         $selectedEmployeeId = $request->validated('employee_id') ?? ($employeeOptions[0]['value'] ?? null);
 
         $selectedEmployee = $selectedEmployeeId
-            ? Employee::query()->with('user:id,name,avatar')->find($selectedEmployeeId)
+            ? Employee::withTrashed()->with('user:id,name,avatar')->find($selectedEmployeeId)
             : null;
 
         $records = collect();
@@ -196,10 +228,10 @@ class EmployeeTimeRecordController extends Controller
         if ($selectedEmployee) {
             $records = EmployeeTimeRecord::query()
                 ->whereBelongsTo($selectedEmployee)
-                ->whereBetween('date_in', [
+                ->forReport(
                     $selectedDateCarbon->copy()->startOfMonth()->toDateString(),
                     $selectedDateCarbon->copy()->endOfMonth()->toDateString(),
-                ])
+                )
                 ->with([
                     'assignedHour.client:id,name',
                     'assignedHour.service:id,name',
@@ -229,6 +261,7 @@ class EmployeeTimeRecordController extends Controller
                 'selected_employee_id' => $selectedEmployeeId,
                 'selected_employee' => $selectedEmployee ? [
                     'id' => $selectedEmployee->id,
+                    'can_edit' => ! $selectedEmployee->trashed(),
                     'name' => $selectedEmployee->user?->name,
                     'avatar' => $selectedEmployee->user?->avatar,
                 ] : null,
@@ -248,76 +281,69 @@ class EmployeeTimeRecordController extends Controller
         return $employees->map(fn ($employee) => $this->mapEmployeeWithGroupedDetails($employee));
     }
 
-    private function transformClientPaginator(LengthAwarePaginator $clients): LengthAwarePaginator
-    {
-        return $clients->through(fn ($client) => $this->mapClientWithGroupedDetails($client));
-    }
-
     private function transformClientCollection(EloquentCollection $clients): EloquentCollection
     {
-        return $clients->map(fn ($client) => $this->mapClientWithGroupedDetails($client));
+        return $clients->map(fn (Client $client) => $this->mapClientWithGroupedDetails($client));
     }
 
     private function mapEmployeeWithGroupedDetails(Employee $employee): Employee
     {
-        $groupedDetails = $employee->assignedHours
-            ->groupBy(fn ($item) => $item->client_id.'-'.$item->service_id)
-            ->map(function ($assignedHours) {
-                $client = $assignedHours->first()->client;
-                $service = $assignedHours->first()->service;
-
-                return [
-                    'detail_key' => $client->id.'-'.$service->id,
-                    'client_name' => $client->name,
-                    'service_name' => $service->name,
-                    'programmed_hours' => $this->formatMinutes($assignedHours->sum('programmed_hours')),
-                    'registered_hours' => $this->formatMinutes($assignedHours->sum('registered_hours')),
-                    'incident_notes' => $this->mapIncidentNotes($assignedHours),
-                ];
-            })
-            ->values();
-
+        $details = $this->groupedDetails($employee);
         $freeRecords = $employee->timeRecords->whereNull('assigned_hour_id');
         if ($freeRecords->isNotEmpty()) {
-            $groupedDetails->push([
+            $details->push([
                 'detail_key' => 'administrative',
                 'client_name' => __('employee_time_records.without_client'),
                 'service_name' => __('employee_time_records.administrative_day'),
                 'programmed_hours' => __('employee_time_records.not_applicable'),
-                'registered_hours' => $this->formatMinutes((int) $freeRecords->sum('registered_hours')),
+                'registered_hours' => $this->formatMinutes($freeRecords->sum('registered_hours')),
                 'incident_notes' => [],
             ]);
         }
-        $employee->grouped_details = $groupedDetails;
+        $employee->grouped_details = $details;
 
-        return $employee->append(['programmed_hours', 'registered_hours']);
+        return $employee->makeHidden(['assignedHours', 'timeRecords'])->append(['programmed_hours', 'registered_hours']);
     }
 
     private function mapClientWithGroupedDetails(Client $client): Client
     {
-        $groupedDetails = $client->assignedHours
-            ->groupBy(fn ($item) => $item->employee_id.'-'.$item->service_id)
-            ->map(function ($assignedHours) {
-                $employee = $assignedHours->first()->employee;
-                $service = $assignedHours->first()->service;
+        $client->grouped_details = $this->groupedDetails($client);
+        $client->programmed_hours = $this->formatMinutes($client->assignedHours->sum('programmed_hours'));
+        $client->registered_hours = $this->formatMinutes($client->timeRecords->sum('registered_hours'));
+
+        return $client->makeHidden(['assignedHours', 'timeRecords']);
+    }
+
+    /**
+     * A corrected clock entry may fall outside the month of its scheduled visit.
+     * Group the two independent sets by the same client/employee and service.
+     */
+    private function groupedDetails(Employee|Client $owner): Collection
+    {
+        $byEmployee = $owner instanceof Employee;
+        $visits = $owner->assignedHours->groupBy(fn (AssignedHour $visit): string => ($byEmployee ? $visit->client_id : $visit->employee_id).'-'.$visit->service_id);
+        $records = $owner->timeRecords->whereNotNull('assigned_hour_id')
+            ->groupBy(fn (EmployeeTimeRecord $record): string => ($byEmployee ? $record->assignedHour->client_id : $record->employee_id).'-'.$record->assignedHour->service_id);
+
+        return $visits->keys()->concat($records->keys())->unique()->values()
+            ->map(function (string $key) use ($visits, $records, $byEmployee): array {
+                $scheduled = $visits->get($key, collect());
+                $worked = $records->get($key, collect());
+                $visit = $scheduled->first() ?? $worked->first()->assignedHour;
+                $person = $byEmployee ? $visit->client : ($scheduled->first()?->employee ?? $worked->first()->employee);
 
                 return [
-                    'detail_key' => $employee->id.'-'.$service->id,
-                    'employee_name' => $employee->user?->name,
-                    'employee_avatar' => $employee->user?->avatar,
-                    'service_name' => $service->name,
-                    'programmed_hours' => $this->formatMinutes($assignedHours->sum('programmed_hours')),
-                    'registered_hours' => $this->formatMinutes($assignedHours->sum('registered_hours')),
-                    'incident_notes' => $this->mapIncidentNotes($assignedHours),
+                    'detail_key' => $key,
+                    ...($byEmployee ? ['client_name' => $person->name] : [
+                        'employee_name' => $person->user?->name,
+                        'employee_avatar' => $person->user?->avatar,
+                    ]),
+                    'service_name' => $visit->service->name,
+                    'programmed_hours' => $this->formatMinutes($scheduled->sum('programmed_hours')),
+                    'registered_hours' => $this->formatMinutes($worked->sum('registered_hours')),
+                    'incident_notes' => $this->mapIncidentNotes($worked),
                 ];
-            })
-            ->values();
-
-        $client->grouped_details = $groupedDetails;
-        $client->programmed_hours = $this->formatMinutes($client->assignedHours->sum('programmed_hours'));
-        $client->registered_hours = $this->formatMinutes($client->assignedHours->sum('registered_hours'));
-
-        return $client;
+            });
     }
 
     private function formatMinutes(int $minutes): string
@@ -343,45 +369,56 @@ class EmployeeTimeRecordController extends Controller
         );
     }
 
-    private function employeeTimeRecordEmployeesQuery(array $filters)
+    private function employeeTimeRecordEmployeesQuery(array $filters): Builder
     {
-        return Employee::query()
+        return $this->reportQuery(Employee::withTrashed(), $filters)
+            ->with('user:id,name,avatar');
+    }
+
+    private function employeeTimeRecordClientsQuery(array $filters): Builder
+    {
+        return $this->reportQuery(Client::withTrashed(), $filters);
+    }
+
+    /** @param  array{filter_start: string, filter_end: string}  $filters */
+    private function reportQuery(Builder $owners, array $filters): Builder
+    {
+        $from = $filters['filter_start'];
+        $to = $filters['filter_end'];
+        $byEmployee = $owners->getModel() instanceof Employee;
+        $visits = fn ($query) => $query->whereBetween('date', [$from, $to]);
+
+        return $owners
+            ->where(fn (Builder $query) => $query->whereNull('deleted_at')
+                ->orWhereHas('assignedHours', $visits)
+                ->orWhereHas('timeRecords', fn (Builder $records) => $records->inPeriod($from, $to)))
             ->with([
-                'timeRecords' => function ($query) use ($filters) {
-                    $query->where('date_in', '>=', $filters['filter_start'])
-                        ->where(fn ($dates) => $dates->whereNull('date_out')->orWhere('date_out', '<=', $filters['filter_end']));
-                },
-                'assignedHours' => function ($query) use ($filters) {
-                    $query->whereBetween('date', [$filters['filter_start'], $filters['filter_end']])
-                        ->with([
-                            'service:id,name',
-                            'client:id,name',
-                            'timeRecords' => function ($timeRecordsQuery) use ($filters) {
-                                $timeRecordsQuery->where('date_in', '>=', $filters['filter_start'])
-                                    ->where('date_out', '<=', $filters['filter_end'])
-                                    ->with([
-                                        'notes.user:id,name,avatar',
-                                        'employee.user:id,name,avatar',
-                                    ]);
-                            },
-                        ]);
-                },
-                'user:id,name,avatar',
+                'assignedHours' => fn ($query) => $visits($query)->with([
+                    'service:id,name',
+                    $byEmployee ? 'client:id,name' : 'employee.user:id,name,avatar',
+                ]),
+                'timeRecords' => fn ($query) => $query->forReport($from, $to)->with([
+                    'assignedHour:id,client_id,service_id',
+                    'assignedHour.service:id,name',
+                    'employee' => fn ($employee) => $employee->withTrashed()->select('id', 'user_id'),
+                    'employee.user:id,name,avatar',
+                    'notes.user:id,name,avatar',
+                    ...($byEmployee ? ['assignedHour.client:id,name'] : []),
+                ]),
             ]);
     }
 
     private function administrativeClientGroup(array $filters): ?Client
     {
         $records = EmployeeTimeRecord::query()->whereNull('assigned_hour_id')
-            ->whereBetween('date_in', [$filters['filter_start'], $filters['filter_end']])
-            ->where(fn ($query) => $query->whereNull('date_out')->orWhere('date_out', '<=', $filters['filter_end']))
-            ->with('employee.user:id,name,avatar')->get();
+            ->forReport($filters['filter_start'], $filters['filter_end'])
+            ->with(['employee' => fn ($query) => $query->withTrashed()->with('user:id,name,avatar')])->get();
         if ($records->isEmpty()) {
             return null;
         }
         $group = new Client;
         $group->id = 'administrative';
-        $group->name = __('employee_time_records.without_client').' Ã‚Â· '.__('employee_time_records.administrative_day');
+        $group->name = __('employee_time_records.without_client').' · '.__('employee_time_records.administrative_day');
         $group->programmed_hours = __('employee_time_records.not_applicable');
         $group->registered_hours = $this->formatMinutes((int) $records->sum('registered_hours'));
         $group->grouped_details = $records->groupBy('employee_id')->map(fn ($items) => [
@@ -397,36 +434,13 @@ class EmployeeTimeRecordController extends Controller
         return $group;
     }
 
-    private function employeeTimeRecordClientsQuery(array $filters)
+    private function mapIncidentNotes(Collection $records): array
     {
-        return Client::query()
-            ->with([
-                'assignedHours' => function ($query) use ($filters) {
-                    $query->whereBetween('date', [$filters['filter_start'], $filters['filter_end']])
-                        ->with([
-                            'service',
-                            'employee.user:id,name,avatar',
-                            'timeRecords' => function ($timeRecordsQuery) use ($filters) {
-                                $timeRecordsQuery->where('date_in', '>=', $filters['filter_start'])
-                                    ->where('date_out', '<=', $filters['filter_end'])
-                                    ->with([
-                                        'notes.user:id,name,avatar',
-                                        'employee.user:id,name,avatar',
-                                    ]);
-                            },
-                        ]);
-                },
-            ]);
-    }
-
-    private function mapIncidentNotes(EloquentCollection $assignedHours): array
-    {
-        return $assignedHours
-            ->flatMap(fn ($assignedHour) => $assignedHour->timeRecords)
-            ->flatMap(function ($timeRecord) {
+        return $records
+            ->flatMap(function (EmployeeTimeRecord $timeRecord) {
                 return $timeRecord->notes
                     ->where('type', Note::TYPE_INCIDENT)
-                    ->map(function ($note) use ($timeRecord) {
+                    ->map(function (Note $note) use ($timeRecord): array {
                         return [
                             'id' => $note->id,
                             'content' => $note->content,
@@ -515,7 +529,8 @@ class EmployeeTimeRecordController extends Controller
 
     private function employeeOptions(): array
     {
-        return Employee::query()
+        return Employee::withTrashed()
+            ->where(fn ($employees) => $employees->whereNull('deleted_at')->orWhereHas('timeRecords'))
             ->with('user:id,name')
             ->get()
             ->filter(fn (Employee $employee) => $employee->user)
@@ -533,8 +548,8 @@ class EmployeeTimeRecordController extends Controller
         return [
             'date_in' => $employeeTimeRecord->getRawOriginal('date_in'),
             'date_out' => $employeeTimeRecord->getRawOriginal('date_out'),
-            'time_in' => $this->formatTime($employeeTimeRecord->time_in),
-            'time_out' => $this->formatTime($employeeTimeRecord->time_out),
+            'time_in' => $employeeTimeRecord->getRawOriginal('time_in'),
+            'time_out' => $employeeTimeRecord->getRawOriginal('time_out'),
         ];
     }
 

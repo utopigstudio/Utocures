@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { useTableQuery } from '@/composables/useTableQuery'
-import { computed, ref } from 'vue'
-import { watchDebounced } from '@vueuse/core'
-import { router } from '@inertiajs/vue3'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { router, useForm } from '@inertiajs/vue3'
 import { AppLayout, LayoutBasic } from '@/layouts'
 import DataTable from '@/components/blocks/DataTable.vue'
 import { Button } from '@/components/ui/button'
 import { Datepicker, InputText } from '@/components/ui/input'
+import { format } from 'date-fns'
 import { Clock3 } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import CalendarView from './components/CalendarView.vue'
@@ -81,6 +81,7 @@ interface CalendarPayload {
   selected_employee_id?: string | null
   selected_employee?: {
     id: string
+    can_edit: boolean
     name?: string | null
     avatar?: string | null
   } | null
@@ -111,10 +112,23 @@ const { tableQuery } = useTableQuery()
 const { t } = useI18n()
 
 const currentView = computed<PageView>(() => props.view ?? 'list')
-const dateStartFilter = ref<string>(props.filters?.filter_start ?? '')
-const dateEndFilter = ref<string>(props.filters?.filter_end ?? '')
-const searchFilter = ref<string>(props.filters?.filter_search ?? '')
-const groupBy = computed<GroupBy>(() => props.filters?.group_by ?? 'employee')
+const groupBy = ref<GroupBy>(props.filters.group_by ?? 'employee')
+const filters = useForm({
+  filter_start: props.filters.filter_start ?? null,
+  filter_end: props.filters.filter_end ?? null,
+  filter_search: props.filters.filter_search ?? '',
+})
+const startError = computed(() => filters.filter_start ? filters.errors.filter_start : t('employee_time_records.filter_date_required'))
+const endError = computed(() => {
+  if (!filters.filter_end) return t('employee_time_records.filter_date_required')
+  if (filters.filter_start && filters.filter_end < filters.filter_start) return t('employee_time_records.filter_range_invalid')
+  return filters.errors.filter_end
+})
+const invalidRange = computed(() => Boolean(startError.value || endError.value))
+const datesChanged = computed(() =>
+  filters.filter_start !== props.filters.filter_start || filters.filter_end !== props.filters.filter_end
+)
+const downloadDisabled = computed(() => invalidRange.value || filters.processing || datesChanged.value)
 
 const columns = computed<Column<ListRow>[]>(() => {
   if (groupBy.value === 'client') {
@@ -146,80 +160,83 @@ const emptyPaginated: Paginated<ListRow> = {
   total: 0,
 }
 
-function buildListParams(overrides: Partial<Record<string, string>>) {
-  const params: Record<string, string> = {
-    ...tableQuery(),
-    view: 'list',
-    filter_search: searchFilter.value,
-    filter_start: dateStartFilter.value,
-    filter_end: dateEndFilter.value,
-    group_by: groupBy.value,
-  }
-
-  if (props.sort) {
-    params.sort = props.sort
-  }
-
-  if (props.dir) {
-    params.dir = props.dir
-  }
-
-  return {
-    ...params,
-    ...overrides,
-  }
-}
-
-function isoToDDMMYYYY(iso?: string) {
-  if (!iso) return null
-  const [year, month, day] = iso.split('-')
-  return `${day}/${month}/${year}`
-}
-
 function formatDateTime(dateStr: string) {
   const date = new Date(dateStr)
 
   return `${date.toLocaleDateString('es-ES')} · ${date.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}`
 }
 
-watchDebounced(
-  [searchFilter, dateStartFilter, dateEndFilter],
-  ([, newStart, newEnd]) => {
-    if (currentView.value !== 'list') return
+let filterTimer: ReturnType<typeof setTimeout> | undefined
+let removeNavigationListener: (() => void) | undefined
 
-    router.get(
-      route('employee-time-records.index'),
-      buildListParams({
-        filter_start: newStart,
-        filter_end: newEnd,
-      }),
-      { preserveState: true, replace: true }
-    )
-  },
-  { debounce: 500, maxWait: 1000 }
-)
+function clearFilterTimer() {
+  clearTimeout(filterTimer)
+  filterTimer = undefined
+}
+
+onMounted(() => {
+  removeNavigationListener = router.on('start', (event) => {
+    if (!event.detail.visit.async) clearFilterTimer()
+  })
+})
+
+onBeforeUnmount(() => {
+  clearFilterTimer()
+  removeNavigationListener?.()
+})
+
+function syncListFilters() {
+  if (currentView.value !== 'list') return
+  filters.filter_start = props.filters.filter_start ?? null
+  filters.filter_end = props.filters.filter_end ?? null
+  filters.filter_search = props.filters.filter_search ?? ''
+  groupBy.value = props.filters.group_by ?? 'employee'
+}
+
+watch(() => props.filters, syncListFilters)
+
+function loadList(overrides: Record<string, string> = {}) {
+  if (currentView.value === 'list' && invalidRange.value) return
+
+  filters.transform((data) => ({
+    ...tableQuery(),
+    ...data,
+    view: 'list',
+    group_by: groupBy.value,
+    ...overrides,
+  })).get(route('employee-time-records.index'), { preserveState: true, replace: true })
+}
+
+function updateFilter(field: 'filter_start' | 'filter_end' | 'filter_search', value: string | null) {
+  clearFilterTimer()
+  filters.cancel()
+  filters.clearErrors()
+  if (field === 'filter_search') filters.filter_search = value ?? ''
+  else filters[field] = value
+  if (invalidRange.value || (!datesChanged.value && filters.filter_search === (props.filters.filter_search ?? ''))) return
+
+  filterTimer = setTimeout(() => {
+    if (currentView.value === 'list') loadList()
+  }, 500)
+}
 
 function onSortChange({ key, dir }: { key: string, dir: SortDir }) {
-  router.get(
-    route('employee-time-records.index'),
-    buildListParams({ sort: key, dir: dir ?? 'asc' }),
-    { preserveState: true, replace: true }
-  )
+  loadList({ sort: key, dir: dir ?? 'asc' })
 }
 
 function changeGroupBy(value: GroupBy) {
   if (value === groupBy.value) return
 
-  router.get(
-    route('employee-time-records.index'),
-    buildListParams({ group_by: value }),
-    { preserveState: true, replace: true }
-  )
+  loadList({ group_by: value })
 }
 
 function downloadExcel() {
+  if (downloadDisabled.value) return
+
   window.location.href = route('employee-time-records.index', {
-    ...buildListParams({}),
+    view: 'list',
+    filter_start: props.filters.filter_start,
+    filter_end: props.filters.filter_end,
     export: '1',
   })
 }
@@ -228,13 +245,19 @@ function changeView(view: PageView) {
   if (view === currentView.value) return
 
   if (view === 'calendar') {
+    syncListFilters()
+    filters.clearErrors()
+    const today = format(new Date(), 'yyyy-MM-dd')
+    const periodStart = props.filters.filter_start ?? today
+    const periodEnd = props.filters.filter_end ?? today
+    const onlyEmployee = groupBy.value === 'employee' && props.data?.total === 1 ? props.data.data[0]?.id : undefined
     router.get(
       route('employee-time-records.index'),
       {
         ...tableQuery(),
         view: 'calendar',
-        employee_id: props.calendar?.selected_employee_id ?? props.employee_options?.[0]?.value,
-        filter_date: props.calendar?.selected_date ?? props.filters?.filter_date ?? new Date().toISOString().split('T')[0],
+        employee_id: onlyEmployee ?? props.employee_options?.[0]?.value,
+        filter_date: today < periodStart || today > periodEnd ? periodStart : today,
       },
       { preserveState: true, replace: true }
     )
@@ -242,11 +265,7 @@ function changeView(view: PageView) {
     return
   }
 
-  router.get(
-    route('employee-time-records.index'),
-    buildListParams({}),
-    { preserveState: true, replace: true }
-  )
+  loadList()
 }
 </script>
 
@@ -267,7 +286,7 @@ function changeView(view: PageView) {
         :employee-options="props.employee_options ?? []"
         :selected-employee-id="props.calendar?.selected_employee_id"
         :selected-employee="props.calendar?.selected_employee"
-        :selected-date="props.calendar?.selected_date ?? props.filters?.filter_date ?? new Date().toISOString().split('T')[0]"
+        :selected-date="props.calendar?.selected_date ?? props.filters?.filter_date ?? format(new Date(), 'yyyy-MM-dd')"
         :records="props.calendar?.records ?? []"
       />
 
@@ -277,24 +296,45 @@ function changeView(view: PageView) {
         :columns="columns"
         :sort-key="props.sort ?? null"
         :sort-dir="props.dir ?? null"
+        :download-disabled="downloadDisabled"
         @sort-change="onSortChange"
         @download-excel="downloadExcel"
       >
         <template #headerFilters>
           <div class="flex gap-4">
-            <InputText variant="filter" type="text" v-model="searchFilter" :placeholder="searchPlaceholder" />
-            <Datepicker variant="filter" name="filter_start" :default-value="isoToDDMMYYYY(dateStartFilter)" @update:modelValue="val => dateStartFilter = val" />
-            <Datepicker variant="filter" name="filter_end" :default-value="isoToDDMMYYYY(dateEndFilter)" @update:modelValue="val => dateEndFilter = val" />
+            <InputText
+              variant="filter"
+              type="text"
+              :model-value="filters.filter_search"
+              :placeholder="searchPlaceholder"
+              @update:model-value="updateFilter('filter_search', String($event))"
+            />
+            <Datepicker
+              variant="filter"
+              name="filter_start"
+              :model-value="filters.filter_start"
+              :error="startError"
+              :placeholder="t('employee_time_records.filter_start')"
+              @update:model-value="updateFilter('filter_start', $event)"
+            />
+            <Datepicker
+              variant="filter"
+              name="filter_end"
+              :model-value="filters.filter_end"
+              :error="endError"
+              :placeholder="t('employee_time_records.filter_end')"
+              @update:model-value="updateFilter('filter_end', $event)"
+            />
           </div>
         </template>
 
         <template #headerActions>
           <div class="flex flex-wrap items-center justify-end gap-2">
             <span class="text-sm text-muted-foreground">{{ t('employee_time_records.view_by') }}</span>
-            <Button size="sm" :variant="groupBy === 'employee' ? 'default' : 'outline'" @click="changeGroupBy('employee')">
+            <Button size="sm" :disabled="invalidRange" :variant="groupBy === 'employee' ? 'default' : 'outline'" @click="changeGroupBy('employee')">
               {{ t('employee_time_records.group_by_employee') }}
             </Button>
-            <Button size="sm" :variant="groupBy === 'client' ? 'default' : 'outline'" @click="changeGroupBy('client')">
+            <Button size="sm" :disabled="invalidRange" :variant="groupBy === 'client' ? 'default' : 'outline'" @click="changeGroupBy('client')">
               {{ t('employee_time_records.group_by_client') }}
             </Button>
           </div>

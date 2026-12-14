@@ -2,6 +2,9 @@
 
 return [
     'reopen_inactive' => 'No puedes reabrir el fichaje de una empleada desactivada.',
+    'negative_duration' => 'La salida no puede ser anterior a la entrada.',
+    'future_entry' => 'La entrada de un fichaje abierto no puede estar en el futuro.',
+    'overlap' => 'Este intervalo se solapa con otro fichaje de la misma empleada.',
     'only_today' => 'Solo puedes iniciar el registro horario de trabajos asignados para hoy.',
     'client_summary' => 'Horas trabajadas por cliente',
     'client_summary_help' => 'Total del mes seleccionado en horas y minutos. Solo incluye fichajes finalizados.',
@@ -77,6 +80,8 @@ return [
     'sheet_employees_clients' => 'Empleadas y clientes',
     'sheet_clients_employees' => 'Clientes y empleadas',
     'sheet_employees_simple' => 'Empleadas',
+    'filter_date_required' => 'Selecciona una fecha para aplicar el intervalo.',
+    'filter_range_invalid' => 'La fecha de fin debe ser igual o posterior a la de inicio.',
     'location_not_supported' => 'Tu dispositivo o navegador no permite obtener la ubicación.',
     'location_permission_required' => 'Debes permitir el acceso a la ubicación para fichar.',
     'location_unavailable' => 'No se pudo obtener tu ubicación. Revisa el GPS o la conexión e inténtalo de nuevo.',

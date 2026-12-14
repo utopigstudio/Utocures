@@ -380,6 +380,9 @@ class EmployeeController extends Controller
             $recordedAt = now();
 
             if ($timeRecord) {
+                if ($recordedAt->lt($timeRecord->date_in->setTimeFromTimeString($timeRecord->time_in))) {
+                    throw ValidationException::withMessages(['time_record' => __('employee_time_records.negative_duration')]);
+                }
                 $timeRecord->update([
                     'date_out' => $recordedAt->toDateString(),
                     'time_out' => $recordedAt->format('H:i:s'),
@@ -513,12 +516,12 @@ class EmployeeController extends Controller
         $dir = $data['dir'] ?? 'desc';
 
         $recordsQuery = $employee->timeRecords()
-            ->whereBetween('date_in', [$selectedMonth->toDateString(), $selectedMonth->copy()->endOfMonth()->toDateString()]);
+            ->forReport($selectedMonth->toDateString(), $selectedMonth->copy()->endOfMonth()->toDateString());
         $clientSummary = (clone $recordsQuery)
             ->whereNotNull('date_out')
             ->whereNotNull('time_out')
             ->with(['assignedHour:id,client_id', 'assignedHour.client:id,name'])
-            ->get(['id', 'assigned_hour_id', 'date_in', 'time_in', 'date_out', 'time_out'])
+            ->get()
             ->groupBy(fn (EmployeeTimeRecord $record): string => $record->assignedHour?->client_id ?? 'without_client')
             ->map(fn (Collection $records): array => [
                 'client_id' => $records->first()->assignedHour?->client_id,

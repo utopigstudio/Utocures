@@ -2,9 +2,8 @@
 
 namespace App\Http\Requests\EmployeeTimeRecord;
 
-use Carbon\Carbon;
+use App\Models\EmployeeTimeRecord;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Validator;
 
 class EmployeeTimeRecordUpdateRequest extends FormRequest
 {
@@ -24,21 +23,23 @@ class EmployeeTimeRecordUpdateRequest extends FormRequest
         ];
     }
 
-    public function after(): array
+    /**
+     * The editor shows minutes only. Preserve the recorded seconds of unchanged times.
+     *
+     * @return array{date_in: string, time_in: string, date_out?: ?string, time_out?: ?string, modification_reason: string}
+     */
+    public function validatedFor(EmployeeTimeRecord $record): array
     {
-        return [
-            function (Validator $validator): void {
-                if ($validator->errors()->isNotEmpty() || ! $this->filled('date_out') || ! $this->filled('time_out')) {
-                    return;
-                }
+        $data = $this->validated();
+        foreach (['time_in', 'time_out'] as $field) {
+            if (! isset($data[$field])) {
+                continue;
+            }
 
-                $start = Carbon::createFromFormat('Y-m-d H:i', $this->input('date_in').' '.$this->input('time_in'));
-                $end = Carbon::createFromFormat('Y-m-d H:i', $this->input('date_out').' '.$this->input('time_out'));
+            $original = $record->getRawOriginal($field);
+            $data[$field] = $original && substr($original, 0, 5) === $data[$field] ? $original : $data[$field].':00';
+        }
 
-                if ($end->lt($start)) {
-                    $validator->errors()->add('time_out', 'La salida debe ser posterior o igual a la entrada.');
-                }
-            },
-        ];
+        return $data;
     }
 }

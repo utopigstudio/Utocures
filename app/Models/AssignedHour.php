@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -76,10 +75,10 @@ class AssignedHour extends Model
      */
     public function getProgrammedHoursAttribute(): ?string
     {
-        $start = Carbon::parse($this->time_start);
-        $end = Carbon::parse($this->time_end);
+        $start = $this->time_start;
+        $end = $this->time_end;
 
-        return $start->diffInMinutes($end, false);
+        return (string) max(0, ($end->hour - $start->hour) * 60 + $end->minute - $start->minute);
     }
 
     /**

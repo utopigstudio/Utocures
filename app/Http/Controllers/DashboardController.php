@@ -37,25 +37,20 @@ class DashboardController extends Controller
                 ->orderByDesc('created_at')
                 ->get();
 
+            $today = today()->toDateString();
             $clockRecords = $employee->time_record_mode === Employee::TIME_RECORD_FREE
-                ? $employee->timeRecords()->whereNull('assigned_hour_id')->whereDate('date_in', '<=', today())
-                    ->where(fn ($query) => $query->whereNull('date_out')->orWhereDate('date_out', '>=', today()))
-                    ->orderBy('date_in')->orderBy('time_in')->get()
+                ? $employee->timeRecords()->whereNull('assigned_hour_id')
+                    ->forReport($today, $today)->orderBy('date_in')->orderBy('time_in')->get()
                 : collect();
-            $todayMinutes = $clockRecords->sum(function (EmployeeTimeRecord $record): int {
-                if (! $record->time_out || ! $record->date_out) {
-                    return 0;
-                }
-                $start = CarbonImmutable::parse($record->getRawOriginal('date_in').' '.$record->time_in)->max(today());
-                $end = CarbonImmutable::parse($record->getRawOriginal('date_out').' '.$record->time_out)->min(today()->endOfDay());
-
-                return max(0, (int) $start->diffInMinutes($end));
-            });
+            if ($employee->time_record_mode === Employee::TIME_RECORD_FREE
+                && $active_work && ! $active_work->assigned_hour_id && $active_work->date_in->lt(today())) {
+                $clockRecords->prepend($active_work);
+            }
 
             return Inertia::render('EmployeeDashboard', [
                 'time_record_mode' => $employee->time_record_mode,
                 'clock_records' => $clockRecords,
-                'clock_today_minutes' => $todayMinutes,
+                'clock_today_minutes' => $clockRecords->sum('registered_hours'),
                 'works' => $works,
                 'active_work' => $active_work,
                 'announcements' => $announcements,
@@ -173,34 +168,10 @@ class DashboardController extends Controller
 
     private function workedMinutes(string $from, string $to): int
     {
-        $rangeStart = CarbonImmutable::parse($from)->startOfDay()->toDateTimeString();
-        $rangeEnd = CarbonImmutable::parse($to)->addDay()->startOfDay()->toDateTimeString();
+        $records = EmployeeTimeRecord::query()->select('id')
+            ->whereNotNull('date_out')->whereNotNull('time_out')
+            ->forReport($from, $to);
 
-        $query = EmployeeTimeRecord::query()
-            ->where('date_in', '<=', $to)
-            ->where('date_out', '>=', $from)
-            ->whereNotNull('date_out')
-            ->whereNotNull('time_out');
-
-        [$durationExpression, $bindings] = match (DB::connection()->getDriverName()) {
-            'sqlite' => [
-                "MAX(0, (julianday(MIN(date_out || ' ' || time_out, ?)) - julianday(MAX(date_in || ' ' || time_in, ?))) * 86400)",
-                [$rangeEnd, $rangeStart],
-            ],
-            'pgsql' => [
-                'GREATEST(0, EXTRACT(EPOCH FROM (LEAST(date_out + time_out, CAST(? AS timestamp)) - GREATEST(date_in + time_in, CAST(? AS timestamp)))))',
-                [$rangeEnd, $rangeStart],
-            ],
-            default => [
-                'GREATEST(0, TIMESTAMPDIFF(SECOND, GREATEST(TIMESTAMP(date_in, time_in), CAST(? AS DATETIME)), LEAST(TIMESTAMP(date_out, time_out), CAST(? AS DATETIME))))',
-                [$rangeStart, $rangeEnd],
-            ],
-        };
-
-        $seconds = (int) $query
-            ->selectRaw("COALESCE(SUM({$durationExpression}), 0) AS total_seconds", $bindings)
-            ->value('total_seconds');
-
-        return intdiv($seconds, 60);
+        return (int) DB::query()->fromSub($records, 'period_records')->sum('period_minutes');
     }
 }

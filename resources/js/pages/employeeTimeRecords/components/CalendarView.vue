@@ -53,6 +53,7 @@ interface Props {
   records: CalendarRecord[]
   selectedEmployee?: {
     id: string
+    can_edit: boolean
     name?: string | null
     avatar?: string | null
   } | null
@@ -102,9 +103,12 @@ watch(
 )
 
 const groupedRecords = computed<Record<string, CalendarRecord[]>>(() => {
+  const monthStart = `${props.selectedDate.slice(0, 7)}-01`
+
   return props.records.reduce<Record<string, CalendarRecord[]>>((carry, record) => {
-    carry[record.date_in] ??= []
-    carry[record.date_in].push(record)
+    const firstDayInMonth = record.date_in < monthStart ? monthStart : record.date_in
+    carry[firstDayInMonth] ??= []
+    carry[firstDayInMonth].push(record)
 
     return carry
   }, {})
@@ -253,7 +257,7 @@ function formatAccuracy(location: TimeRecordLocation) {
               <div class="min-w-0 space-y-1 text-sm text-gray-600">
                 <p class="font-medium text-gray-900">
                   {{ record.date_in_formatted }} · {{ record.time_in }}
-                  → {{ record.time_out ?? '--:--' }}
+                  → <span v-if="record.date_out && record.date_out !== record.date_in">{{ record.date_out_formatted }} · </span>{{ record.time_out ?? '--:--' }}
                 </p>
                 <p class="font-semibold text-gray-900">{{ t('employee_time_records.registered_hours') }}: {{ formatRecordedDuration(record.registered_hours) }}</p>
                 <p>{{ record.client_name }}</p>
@@ -306,7 +310,7 @@ function formatAccuracy(location: TimeRecordLocation) {
                 </div>
               </div>
 
-              <Button variant="outline" size="sm" type="button" @click="openEditModal(record)">
+              <Button v-if="selectedEmployee?.can_edit" variant="outline" size="sm" type="button" @click="openEditModal(record)">
                 <Pencil class="mr-1 size-3.5" />
                 {{ t('employee_time_records.edit') }}
               </Button>

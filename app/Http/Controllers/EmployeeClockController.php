@@ -43,6 +43,9 @@ class EmployeeClockController extends Controller
                     throw ValidationException::withMessages(['time_record' => __('employee_time_records.clock_state_changed')]);
                 }
                 $record = $active;
+                if ($now->lt($record->date_in->setTimeFromTimeString($record->time_in))) {
+                    throw ValidationException::withMessages(['time_record' => __('employee_time_records.negative_duration')]);
+                }
                 $record->update(['date_out' => $now->toDateString(), 'time_out' => $now->format('H:i:s')]);
             }
             if (! empty($data['location'])) {

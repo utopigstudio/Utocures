@@ -142,6 +142,11 @@ class Client extends Model implements AuditableContract
         return $this->hasMany(AssignedHour::class);
     }
 
+    public function timeRecords(): HasManyThrough
+    {
+        return $this->hasManyThrough(EmployeeTimeRecord::class, AssignedHour::class, 'client_id', 'assigned_hour_id');
+    }
+
     /**
      * Get the gender name attribute.
      */
