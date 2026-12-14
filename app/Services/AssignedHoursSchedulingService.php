@@ -6,6 +6,7 @@ use App\Models\AssignedHour;
 use App\Models\AssignedHoursTemplate;
 use App\Models\Client;
 use App\Models\Employee;
+use App\Models\EmployeeStatusPeriod;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -13,12 +14,19 @@ use Illuminate\Validation\ValidationException;
 
 class AssignedHoursSchedulingService
 {
-    public function __construct(private readonly RecurrenceCalculator $recurrenceCalculator) {}
+    public function __construct(
+        private readonly RecurrenceCalculator $recurrenceCalculator,
+        private readonly TemplateExceptions $exceptions,
+    ) {}
 
     public function normalizeTemplateData(array $data, ?AssignedHoursTemplate $existing = null): array
     {
         $recurrency = (int) $data['recurrency'];
         $data['recurrency'] = $recurrency;
+
+        if ($existing && (int) $existing->recurrency > 0) {
+            $data['occurrence_exceptions'] = $this->exceptions->forTemplate($existing);
+        }
 
         if ($recurrency === 0) {
             $data['days_of_week'] = null;
@@ -33,7 +41,7 @@ class AssignedHoursSchedulingService
         $existingDateStart = $existing?->date_start?->toDateString();
         $preserveAnchor = $existing
             && (int) $existing->recurrency === $recurrency
-            && (! $dateStart || $dateStart === $existingDateStart);
+            && ($dateStart === $existingDateStart || (! $dateStart && $existingDateStart <= today()->toDateString()));
 
         $data['date'] = null;
         $normalizedDays = collect($data['days_of_week'] ?? [])
@@ -60,17 +68,21 @@ class AssignedHoursSchedulingService
         Client $client,
         array $data,
         ?AssignedHoursTemplate $ignoreTemplate = null,
+        ?AssignedHour $ignoreHour = null,
     ): void {
         $serviceId = (string) $data['service_id'];
         $employeeId = (string) $data['employee_id'];
 
         if (! $client->services()->whereKey($serviceId)->exists()) {
             throw ValidationException::withMessages([
-                'service_id' => __('clients.schedule_service_not_assigned'),
+                ($ignoreHour ? 'employee_id' : 'service_id') => __('clients.schedule_service_not_assigned'),
             ]);
         }
 
+        $this->ensureOccurrenceExists($data);
+
         $employee = Employee::query()
+            ->where('time_record_mode', Employee::TIME_RECORD_WORK)
             ->with('availableHours')
             ->whereKey($employeeId)
             ->whereHas('user', fn ($query) => $query->where('is_active', true))
@@ -89,10 +101,17 @@ class AssignedHoursSchedulingService
             ]);
         }
 
+        if ((int) $data['recurrency'] === 0 && $employee->statusPeriods()
+            ->where('start_at', '<', $data['date'].' '.$this->databaseTime($data['time_end']))
+            ->where('end_at', '>', $data['date'].' '.$this->databaseTime($data['time_start']))->exists()) {
+            throw ValidationException::withMessages(['employee_id' => __('clients.schedule_absent')]);
+        }
+
         if ($this->hasConflict(
             employeeId: $employeeId,
             data: $data,
             ignoreTemplateId: $ignoreTemplate?->id,
+            ignoreAssignedHourId: $ignoreHour?->id,
         )) {
             throw ValidationException::withMessages([
                 'time_start' => __('employees.assigned_hour_overlap'),
@@ -132,62 +151,85 @@ class AssignedHoursSchedulingService
         return $unavailableDays;
     }
 
+    public function ensureOccurrenceExists(array $data): void
+    {
+        if ((int) $data['recurrency'] === 0 || empty($data['date_end'])) {
+            return;
+        }
+
+        $start = $this->effectiveStart($data);
+        $end = $start->addDays(13)->min(CarbonImmutable::parse($data['date_end']));
+        if ($this->recurrenceCalculator->dates((int) $data['recurrency'], $data['days_of_week'], $start, $end, $this->requestedAnchor($data))->isEmpty()) {
+            throw ValidationException::withMessages(['date_end' => __('clients.schedule_no_dates')]);
+        }
+    }
+
+    /** @return array{CarbonImmutable, CarbonImmutable} */
+    public function statusRange(array $data): array
+    {
+        if ((int) $data['recurrency'] === 0) {
+            return [CarbonImmutable::parse($data['date'].' '.$data['time_start']), CarbonImmutable::parse($data['date'].' '.$data['time_end'])];
+        }
+
+        $start = $this->effectiveStart($data);
+        $end = empty($data['date_end']) ? $start->addDays(AssignedHoursTemplate::DAYS_GENERATE) : CarbonImmutable::parse($data['date_end']);
+
+        return [$start->setTimeFromTimeString($data['time_start']), $end->setTimeFromTimeString($data['time_end'])];
+    }
+
+    public function overlapsPeriod(array $data, EmployeeStatusPeriod $period): bool
+    {
+        [$start, $end] = $this->statusRange($data);
+        $day = $start->max($period->start_at)->startOfDay();
+        $lastDay = $end->min($period->end_at)->startOfDay();
+
+        while ($day->lte($lastDay)) {
+            if ($this->requestedScheduleOccursOn($data, $day)
+                && $day->setTimeFromTimeString($data['time_start'])->lt($period->end_at)
+                && $day->setTimeFromTimeString($data['time_end'])->gt($period->start_at)) {
+                return true;
+            }
+            $day = $day->addDay();
+        }
+
+        return false;
+    }
+
     public function hasConflict(
         string $employeeId,
         array $data,
         ?string $ignoreTemplateId = null,
         ?string $ignoreAssignedHourId = null,
     ): bool {
-        $templates = AssignedHoursTemplate::query()
-            ->where('employee_id', $employeeId)
-            ->when($ignoreTemplateId, fn ($query) => $query->whereKeyNot($ignoreTemplateId))
-            ->where('time_start', '<', $this->databaseTime($data['time_end']))
-            ->where('time_end', '>', $this->databaseTime($data['time_start']))
-            ->get();
-
-        if ($templates->contains(fn (AssignedHoursTemplate $template) => $this->firstTemplateConflictDate($data, $template) !== null)) {
-            return true;
-        }
-
-        $assignedHours = AssignedHour::query()
-            ->where('employee_id', $employeeId)
-            ->when($ignoreAssignedHourId, fn ($query) => $query->whereKeyNot($ignoreAssignedHourId))
-            ->when(
-                $ignoreTemplateId && ! $ignoreAssignedHourId,
-                fn ($query) => $query->where('assigned_hours_template_id', '!=', $ignoreTemplateId),
-            )
-            ->where('time_start', '<', $this->databaseTime($data['time_end']))
-            ->where('time_end', '>', $this->databaseTime($data['time_start']));
-
-        if ((int) $data['recurrency'] === 0) {
-            return $assignedHours->where('date', $data['date'])->exists();
-        }
-
-        $rangeStart = $this->effectiveStart($data);
-        $assignedHours->where('date', '>=', $rangeStart->toDateString());
-        if (! empty($data['date_end'])) {
-            $assignedHours->where('date', '<=', $data['date_end']);
-        }
-
-        return $assignedHours->pluck('date')->contains(
-            fn ($date) => $this->requestedScheduleOccursOn($data, CarbonImmutable::parse($date)),
-        );
+        return $this->conflictsForEmployees([$employeeId], $data, $ignoreTemplateId, $ignoreAssignedHourId)->isNotEmpty();
     }
 
     /**
+     * Within the generation horizon only real visits reserve time. Beyond it
+     * the projection takes over, including when moving one visit of that series.
+     *
      * @param  array<int, string>  $employeeIds
-     * @param  array<string, mixed>  $data
      * @return Collection<string, Collection<int, array<string, mixed>>>
      */
     public function conflictsForEmployees(array $employeeIds, array $data, ?string $ignoreTemplateId = null, ?string $ignoreAssignedHourId = null): Collection
     {
+        $editingSeries = $ignoreTemplateId && ! $ignoreAssignedHourId;
+        $single = (int) $data['recurrency'] === 0;
+        $from = $single ? $data['date'] : $this->effectiveStart($data)->toDateString();
+        $until = $single ? $data['date'] : ($data['date_end'] ?? null);
+        $timeEnd = $data['time_end'];
+        $timeStart = $this->databaseTime($data['time_start']);
         $templates = AssignedHoursTemplate::query()
             ->with(['client:id,name', 'service:id,name'])
+            ->whereHas('client')
             ->whereIn('employee_id', $employeeIds)
-            ->when($ignoreTemplateId, fn ($query) => $query->whereKeyNot($ignoreTemplateId))
-            ->where('time_start', '<', $this->databaseTime($data['time_end']))
-            ->where('time_end', '>', $this->databaseTime($data['time_start']))
+            ->where('recurrency', '>', 0)
+            ->when($editingSeries, fn ($query) => $query->whereKeyNot($ignoreTemplateId))
+            ->when($until, fn ($query) => $query->where(fn ($range) => $range->whereNull('generated_until')->orWhere('generated_until', '<', $until)))
+            ->where('time_start', '<', $timeEnd)
+            ->where('time_end', '>', $timeStart)
             ->get();
+
         $conflicts = collect();
         foreach ($templates as $template) {
             $date = $this->firstTemplateConflictDate($data, $template);
@@ -198,32 +240,29 @@ class AssignedHoursSchedulingService
 
         $hours = AssignedHour::query()
             ->with(['client:id,name', 'service:id,name'])
+            ->whereHas('client', fn ($query) => $query->withoutTrashed())
             ->whereIn('employee_id', $employeeIds)
             ->when($ignoreAssignedHourId, fn ($query) => $query->whereKeyNot($ignoreAssignedHourId))
-            ->when($ignoreTemplateId && ! $ignoreAssignedHourId, fn ($query) => $query->where('assigned_hours_template_id', '!=', $ignoreTemplateId))
-            ->where('time_start', '<', $this->databaseTime($data['time_end']))
-            ->where('time_end', '>', $this->databaseTime($data['time_start']))
-            ->when((int) $data['recurrency'] === 0,
-                fn ($query) => $query->whereDate('date', $data['date']),
-                fn ($query) => $query->whereDate('date', '>=', $this->effectiveStart($data)->toDateString())
-                    ->when(! empty($data['date_end']), fn ($query) => $query->whereDate('date', '<=', $data['date_end'])))
+            ->when($editingSeries, fn ($query) => $query->where(fn ($other) => $other
+                ->where('assigned_hours_template_id', '!=', $ignoreTemplateId)
+                ->orWhereIn('id', $data['occurrence_exceptions']['hour_ids'] ?? [])))
+            ->where('time_start', '<', $timeEnd)
+            ->where('time_end', '>', $timeStart)
+            ->where('date', '>=', $from)
+            ->when($until, fn ($query) => $query->where('date', '<=', $until))
             ->orderBy('date')->get();
+
         foreach ($hours as $hour) {
-            if (! $this->requestedScheduleOccursOn($data, CarbonImmutable::instance($hour->date))) {
-                continue;
-            }
-            $represented = $conflicts->contains(fn (array $conflict) => $conflict['type'] === 'template'
-                && $conflict['id'] === $hour->assigned_hours_template_id
-                && $conflict['client_id'] === $hour->client_id
-                && $conflict['service_id'] === $hour->service_id
-                && $conflict['time_start'] === $hour->time_start->format('H:i')
-                && $conflict['time_end'] === $hour->time_end->format('H:i'));
-            if (! $represented) {
+            if ($this->requestedScheduleOccursOn($data, CarbonImmutable::instance($hour->date))) {
                 $conflicts->push($this->describeConflict($hour, $hour->date->toDateString(), 'assigned_hour'));
             }
         }
 
-        return $conflicts->sortBy('date')->groupBy('employee_id');
+        return $conflicts->sortBy('date')
+            ->unique(fn (array $conflict) => implode('|', [
+                $conflict['employee_id'], $conflict['template_id'], $conflict['service_id'], $conflict['time_start'], $conflict['time_end'],
+            ]))
+            ->groupBy('employee_id');
     }
 
     /** @return array<string, mixed> */
@@ -232,6 +271,7 @@ class AssignedHoursSchedulingService
         return [
             'id' => $schedule->id,
             'type' => $type,
+            'template_id' => $schedule instanceof AssignedHour ? $schedule->assigned_hours_template_id : $schedule->id,
             'employee_id' => $schedule->employee_id,
             'client_id' => $schedule->client?->id,
             'service_id' => $schedule->service_id,
@@ -245,62 +285,42 @@ class AssignedHoursSchedulingService
 
     private function firstTemplateConflictDate(array $requested, AssignedHoursTemplate $existing): ?CarbonImmutable
     {
-        $requestedRecurrency = (int) $requested['recurrency'];
-        $existingRecurrency = (int) $existing->recurrency;
+        $start = $existing->date_start ? CarbonImmutable::instance($existing->date_start) : $existing->recurrenceAnchorDate();
+        if ($existing->generated_until) {
+            $start = $start->max(CarbonImmutable::instance($existing->generated_until)->addDay());
+        }
 
-        if ($requestedRecurrency === 0) {
+        if ((int) $requested['recurrency'] === 0) {
             $date = CarbonImmutable::parse($requested['date']);
 
-            $occurs = $existingRecurrency === 0
-                ? $existing->date?->isSameDay($date) === true
-                : $this->templateOccursOn($existing, $date);
-
-            return $occurs ? $date : null;
+            return $date->gte($start) && $this->templateOccursOn($existing, $date) ? $date : null;
         }
 
-        if ($existingRecurrency === 0) {
-            $date = $existing->date ? CarbonImmutable::instance($existing->date) : null;
-
-            return $date && $this->requestedScheduleOccursOn($requested, $date) ? $date : null;
-        }
-
-        $requestedStart = $this->effectiveStart($requested);
-        $existingStart = $existing->date_start
-            ? CarbonImmutable::instance($existing->date_start)
-            : $existing->recurrenceAnchorDate();
-        $overlapStart = $requestedStart->greaterThan($existingStart) ? $requestedStart : $existingStart;
-        $requestedEnd = ! empty($requested['date_end']) ? CarbonImmutable::parse($requested['date_end']) : null;
-        $existingEnd = $existing->date_end ? CarbonImmutable::instance($existing->date_end) : null;
-        $overlapEnd = $overlapStart->addDays(27);
-
-        if ($requestedEnd && $requestedEnd->lessThan($overlapEnd)) {
-            $overlapEnd = $requestedEnd;
-        }
-        if ($existingEnd && $existingEnd->lessThan($overlapEnd)) {
-            $overlapEnd = $existingEnd;
-        }
-        if ($overlapEnd->lessThan($overlapStart)) {
-            return null;
-        }
-
+        $start = $start->max($this->effectiveStart($requested))->max($existing->recurrenceAnchorDate())->max($this->requestedAnchor($requested));
+        $cycleEnd = $start->addDays(13);
+        $excluded = array_flip(array_merge($existing->occurrence_exceptions['dates'] ?? [], $requested['occurrence_exceptions']['dates'] ?? []));
         $requestedDates = $this->recurrenceCalculator->dates(
-            recurrency: $requestedRecurrency,
-            daysOfWeek: $requested['days_of_week'] ?? [],
-            rangeStart: $overlapStart,
-            rangeEnd: $overlapEnd,
-            anchorDate: $this->requestedAnchor($requested),
-        )->map->toDateString();
+            (int) $requested['recurrency'], $requested['days_of_week'], $start, $cycleEnd, $this->requestedAnchor($requested),
+        )->map->toDateString()->flip();
         $existingDates = $this->recurrenceCalculator->dates(
-            recurrency: $existingRecurrency,
-            daysOfWeek: $existing->days_of_week ?? [],
-            rangeStart: $overlapStart,
-            rangeEnd: $overlapEnd,
-            anchorDate: $existing->recurrenceAnchorDate(),
-        )->map->toDateString();
+            (int) $existing->recurrency, $existing->days_of_week ?? [], $start, $cycleEnd, $existing->recurrenceAnchorDate(),
+        );
+        $first = null;
+        foreach ($existingDates as $date) {
+            if (! $requestedDates->has($date->toDateString())) {
+                continue;
+            }
+            while (isset($excluded[$date->toDateString()])) {
+                $date = $date->addDays(14);
+            }
+            if (($existing->date_end && $date->gt($existing->date_end))
+                || (! empty($requested['date_end']) && $date->toDateString() > $requested['date_end'])) {
+                continue;
+            }
+            $first = $first ? $first->min($date) : $date;
+        }
 
-        $firstDate = $requestedDates->intersect($existingDates)->first();
-
-        return $firstDate ? CarbonImmutable::parse($firstDate) : null;
+        return $first;
     }
 
     private function requestedScheduleOccursOn(array $data, CarbonImmutable $date): bool
@@ -309,13 +329,15 @@ class AssignedHoursSchedulingService
             return $date->isSameDay(CarbonImmutable::parse($data['date']));
         }
 
-        return $this->recurrenceCalculator->occursOn(
-            recurrency: (int) $data['recurrency'],
-            daysOfWeek: $data['days_of_week'] ?? [],
-            date: $date,
-            anchorDate: $this->requestedAnchor($data),
-            dateEnd: $data['date_end'] ?? null,
-        ) && $date->greaterThanOrEqualTo($this->effectiveStart($data));
+        return $date->greaterThanOrEqualTo($this->effectiveStart($data))
+            && ! in_array($date->toDateString(), $data['occurrence_exceptions']['dates'] ?? [], true)
+            && $this->recurrenceCalculator->occursOn(
+                recurrency: (int) $data['recurrency'],
+                daysOfWeek: $data['days_of_week'] ?? [],
+                date: $date,
+                anchorDate: $this->requestedAnchor($data),
+                dateEnd: $data['date_end'] ?? null,
+            );
     }
 
     private function templateOccursOn(AssignedHoursTemplate $template, CarbonImmutable $date): bool
@@ -324,7 +346,8 @@ class AssignedHoursSchedulingService
             ? CarbonImmutable::instance($template->date_start)
             : $template->recurrenceAnchorDate();
 
-        return $date->greaterThanOrEqualTo($effectiveStart)
+        return ! in_array($date->toDateString(), $template->occurrence_exceptions['dates'] ?? [], true)
+            && $date->greaterThanOrEqualTo($effectiveStart)
             && $this->recurrenceCalculator->occursOn(
                 recurrency: (int) $template->recurrency,
                 daysOfWeek: $template->days_of_week ?? [],

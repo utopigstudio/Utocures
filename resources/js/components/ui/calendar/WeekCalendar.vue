@@ -1,20 +1,21 @@
-<script setup>
-import { ref, computed } from 'vue'
+<script setup lang="ts">
+import { ref, computed, type ComputedRef } from 'vue'
+import type { CalendarOptions, EventInput } from '@fullcalendar/core'
 import FullCalendar from '@fullcalendar/vue3'
 import dayGridPlugin from '@fullcalendar/daygrid'
 import timeGridPlugin from '@fullcalendar/timegrid'
 import interactionPlugin from '@fullcalendar/interaction'
 
-const props = defineProps({
-  events: { type: Array, default: () => [] },
-  eventClick: { type: Function, default: null },
-  select: { type: Function, default: null },
-  formatCallback: { type: Function },
-  mode: { type: String, default: 'compact' },
-  initialDate: { type: String, default: undefined },
-})
+const props = withDefaults(defineProps<{
+  events: EventInput[]
+  eventClick?: (start: string, end: string, day: number, id: string, extendedProps: any) => void
+  select?: (start: string, end: string, day: number) => void
+  formatCallback?: (events: EventInput[]) => EventInput[]
+  mode?: 'compact' | 'full' | 'current-week'
+  initialDate?: string
+}>(), { mode: 'compact' })
 
-const emit = defineEmits(['dates-change'])
+const emit = defineEmits<{ 'dates-change': [date: string] }>()
 
 const calendarEvents = computed(() => {
   if (props.formatCallback) {
@@ -25,7 +26,7 @@ const calendarEvents = computed(() => {
 
 const showHeader = computed(() => props.mode === 'full')
 
-const calendarOptions = ref({
+const calendarOptions = ref<Omit<CalendarOptions, 'events'> & { events: ComputedRef<EventInput[]> }>({
   plugins: [dayGridPlugin, timeGridPlugin, interactionPlugin],
   initialView: 'timeGridWeek',
   initialDate: props.initialDate,
@@ -51,13 +52,8 @@ const calendarOptions = ref({
   scrollTimeReset: false,
   timeZone: 'local',
   locale: 'es',
-  eventContent(arg) {
-    return {
-      html: `<div class="fc-event-title">${arg.event.title}</div>`
-    }
-  },
   dayHeaderContent(arg) {
-    if (props.mode === 'full') {
+    if (props.mode !== 'compact') {
       return arg.date.toLocaleDateString('es-ES', {
         weekday: 'short',
         day: 'numeric',
@@ -71,6 +67,7 @@ const calendarOptions = ref({
     return arg.start.toDateString() === endMinusMs.toDateString()
   },
   eventClick(info) {
+    if (!info.event.start || !info.event.end) return
     const start = info.event.start.toTimeString().substring(0,5)
     const end = info.event.end.toTimeString().substring(0,5)
     const day_of_week = info.event.start.getDay()
@@ -192,7 +189,11 @@ const calendarOptions = ref({
 <template>
   <div class="bg-white p-4 overflow-x-auto" scroll-region>
     <div class="min-w-[940px]">
-      <FullCalendar :options="calendarOptions" />
+      <FullCalendar :options="calendarOptions">
+        <template #eventContent="{ event }">
+          <div class="fc-event-title whitespace-pre-line">{{ event.title }}</div>
+        </template>
+      </FullCalendar>
     </div>
     <slot />
   </div>

@@ -3,6 +3,7 @@
 namespace App\Observers;
 
 use App\Models\AssignedHoursTemplate;
+use App\Services\TemplateExceptions;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -11,6 +12,8 @@ use Illuminate\Validation\ValidationException;
 
 class AssignedHoursTemplateObserver
 {
+    public function __construct(private readonly TemplateExceptions $exceptions) {}
+
     private static array $originalAttributes = [];
 
     public function updating(AssignedHoursTemplate $assignedHoursTemplate): void
@@ -32,10 +35,16 @@ class AssignedHoursTemplateObserver
         $fieldsChanged = Arr::except($assignedHoursTemplate->getChanges(), [
             'updated_at',
             'generated_until',
+            'occurrence_exceptions',
         ]);
 
         if ($fieldsChanged === []) {
             return;
+        }
+
+        if ((int) $assignedHoursTemplate->recurrency === 0 && $assignedHoursTemplate->occurrence_exceptions !== null) {
+            $this->exceptions->separateVisits($assignedHoursTemplate, $assignedHoursTemplate->occurrence_exceptions['hour_ids']);
+            $assignedHoursTemplate->forceFill(['occurrence_exceptions' => null])->saveQuietly();
         }
 
         if ((int) $assignedHoursTemplate->recurrency > 0 && array_keys($fieldsChanged) === ['date_end']) {
@@ -65,7 +74,8 @@ class AssignedHoursTemplateObserver
 
     private function regenerateAll(AssignedHoursTemplate $template): void
     {
-        $hours = $template->assignedHours();
+        $hours = $template->assignedHours()->where('date', '>=', today()->toDateString())
+            ->whereNotIn('id', $template->occurrence_exceptions['hour_ids'] ?? []);
         $this->ensureHoursAreUnlocked(clone $hours);
         $hours->delete();
 
@@ -84,7 +94,8 @@ class AssignedHoursTemplateObserver
             : null;
 
         if ($newDateEnd && (! $originalDateEnd || $newDateEnd->lessThan($originalDateEnd))) {
-            $hoursToRemove = $template->assignedHours()->where('date', '>', $newDateEnd->toDateString());
+            $hoursToRemove = $template->assignedHours()->where('date', '>', $newDateEnd->toDateString())
+                ->whereNotIn('id', $template->occurrence_exceptions['hour_ids'] ?? []);
             $this->ensureHoursAreUnlocked(clone $hoursToRemove);
             $hoursToRemove->delete();
 
@@ -98,7 +109,9 @@ class AssignedHoursTemplateObserver
 
     private function splitHistoricalTemplate(AssignedHoursTemplate $template, CarbonImmutable $changeStart): void
     {
-        $futureHours = $template->assignedHours()->where('date', '>=', $changeStart->toDateString());
+        $manualIds = $template->occurrence_exceptions['hour_ids'] ?? [];
+        $futureHours = $template->assignedHours()->where('date', '>=', $changeStart->toDateString())
+            ->whereNotIn('id', $manualIds);
         $this->ensureHoursAreUnlocked(clone $futureHours);
 
         $newTemplate = $template->replicate(['id', 'created_at', 'updated_at']);
@@ -141,6 +154,11 @@ class AssignedHoursTemplateObserver
         $template->setRawAttributes(array_replace($template->getAttributes(), $originalAttributes));
         $template->saveQuietly();
         $newTemplate->save();
+        if ($manualIds && (int) $newTemplate->recurrency > 0) {
+            $template->assignedHours()->whereIn('id', $manualIds)
+                ->where('date', '>=', $changeStart->toDateString())
+                ->update(['assigned_hours_template_id' => $newTemplate->id]);
+        }
     }
 
     private function originalDateStart(AssignedHoursTemplate $template): ?CarbonImmutable

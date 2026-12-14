@@ -1,6 +1,9 @@
 <?php
 
 return [
+    'schedule_absent' => 'La trabajadora tiene una ausencia registrada en ese horario.',
+    'schedule_no_dates' => 'Ninguna visita coincide con los días y las fechas seleccionadas.',
+    'service_in_use' => 'No se puede eliminar un servicio vinculado a una ficha, una programación o una visita.',
     'unavailable_employees' => 'No disponibles para este horario',
     'employee_outside_requested_hours' => 'Fuera de su disponibilidad habitual: {days}, de {start} a {end}.',
     'employee_schedule_conflict' => 'Coincide con {service} · {client}, el {date} de {start} a {end}.',
@@ -153,5 +156,15 @@ return [
     'access_already_exists' => 'Este cliente ya tiene una cuenta asociada.',
     'access_inactive' => 'Debes activar el acceso antes de enviar correos de acceso.',
     'invitation_already_accepted' => 'Este cliente ya ha completado la activación de su acceso.',
-    'assigned_schedule_help' => 'Usa este calendario para consultar y gestionar los servicios asignados a la trabajadora. Abre un servicio para modificar su fecha, horario o trabajadora asignada.',
+    'assigned_schedule_help' => 'El calendario muestra las plantillas de esta semana. En Trabajadoras asignadas puedes editar todas las plantillas, incluidas las futuras. Para consultar o cambiar una visita concreta, abre la ficha de la trabajadora.',
+    'no_schedules_this_week' => 'Ninguna plantilla corresponde a esta semana.',
+    'inactive_employee' => 'Trabajadora inactiva',
+    'future_schedule' => 'Próximamente',
+    'no_start_date' => 'Sin fecha de inicio',
+    'no_end_date' => 'Sin fecha de fin',
+    'employee_options_error' => 'No se ha podido consultar la disponibilidad. Vuelve a intentarlo.',
+    'delete_schedule_warning' => 'Al eliminar el cliente se desactivará su acceso y se cancelarán las visitas pendientes sin fichajes desde hoy. Se conservarán el historial y las visitas con fichajes. ¿Quieres continuar?',
+    'delete_template_warning' => 'Se cancelarán las visitas pendientes de la serie desde hoy. Las visitas modificadas a mano se conservarán como trabajos puntuales. ¿Quieres continuar?',
+    'missing_schedule_service' => 'Este cliente ya no tiene servicios asignados. Puedes eliminar la programación o volver a asignar el servicio en su ficha para editarla.',
+    'edit_series_help' => 'Los cambios se aplicarán a la serie y se respetarán los ajustes individuales. Para cambiar una sola visita, abre la ficha de la trabajadora.',
 ];

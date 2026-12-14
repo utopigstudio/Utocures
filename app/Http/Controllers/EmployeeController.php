@@ -23,6 +23,7 @@ use App\Models\User;
 use App\Models\UserRole;
 use App\Notifications\SendMagicLink;
 use App\Services\EmployeeStatusPeriodService;
+use App\Services\ScheduleImpactService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\JsonResponse;
@@ -242,19 +243,20 @@ class EmployeeController extends Controller
         return to_route('employees.index')->with('success', "Empleado {$employee->name} creado correctamente.");
     }
 
-    public function update(EmployeeStoreRequest $request, Employee $employee): RedirectResponse
+    public function update(EmployeeStoreRequest $request, Employee $employee, ScheduleImpactService $impact): RedirectResponse
     {
-        return DB::transaction(function () use ($request, $employee): RedirectResponse {
+        return DB::transaction(function () use ($request, $employee, $impact): RedirectResponse {
             $employee = Employee::whereKey($employee->id)->lockForUpdate()->firstOrFail();
-            $data = $request->validated();
+            $data = $request->safe()->all();
             if (isset($data['time_record_mode']) && $data['time_record_mode'] !== $employee->time_record_mode && $employee->timeRecords()->whereNull('time_out')->exists()) {
                 throw ValidationException::withMessages(['time_record_mode' => __('employee_time_records.mode_open_record')]);
             }
 
+            $impact->confirmEmployeeChanges($employee, $data);
             $employeeData = ['name' => $data['name'], 'email' => $data['email']];
 
-            if ($request->has('avatar')) {
-                $employeeData['avatar'] = $data['avatar'];
+            if ($request->hasFile('avatar')) {
+                $employeeData['avatar'] = $request->validated()['avatar'];
             }
 
             $employee->user->update($employeeData);
@@ -263,7 +265,7 @@ class EmployeeController extends Controller
                 $employee->user->update(['is_active' => $data['is_active']]);
             }
 
-            $employee->update($request->except(['name', 'email', 'is_active', 'services', 'characteristics']));
+            $employee->update($request->safe()->except(['name', 'email', 'is_active', 'avatar', 'services', 'characteristics', 'schedule_confirmation']));
 
             if ($request->filled('services')) {
                 $employee->auditSync('services', $data['services']);
@@ -281,9 +283,11 @@ class EmployeeController extends Controller
         });
     }
 
-    public function destroy(Employee $employee)
+    public function destroy(Employee $employee, ScheduleImpactService $impact): RedirectResponse
     {
-        DB::transaction(function () use ($employee) {
+        DB::transaction(function () use ($employee, $impact): void {
+            $employee = Employee::whereKey($employee->id)->lockForUpdate()->firstOrFail();
+            $impact->ensureEmployeeCanBeDeleted($employee);
             $employee->user->deactivate();
             $employee->delete();
         });
@@ -291,37 +295,39 @@ class EmployeeController extends Controller
         return to_route('employees.index')->with('success', "Empleado {$employee->name} eliminado correctamente.");
     }
 
-    public function storeAssignedHour(AvailableHourStoreRequest $request, Employee $employee)
+    public function storeAssignedHour(AvailableHourStoreRequest $request, Employee $employee): RedirectResponse
     {
-        $employee->availableHours()->create($request->validated());
+        DB::transaction(function () use ($employee, $request): void {
+            $employee = Employee::whereKey($employee->id)->lockForUpdate()->firstOrFail();
+            $employee->availableHours()->create($request->safe()->except('schedule_confirmation'));
+        });
 
         return back()->with('success', 'Hora asignada correctamente.');
     }
 
-    public function editAssignedHour(AvailableHourStoreRequest $request, Employee $employee, AvailableHour $hour)
+    public function editAssignedHour(AvailableHourStoreRequest $request, Employee $employee, AvailableHour $hour, ScheduleImpactService $impact): RedirectResponse
     {
-        $hour = $employee->availableHours()->where('id', $hour->id)->first();
-
-        if (! $hour) {
-            return response()->json([
-                'message' => 'No se encontrÃ³ el registro.',
-            ], 404);
-        }
-
-        $hour->update($request->validated());
+        DB::transaction(function () use ($employee, $request, $hour, $impact): void {
+            $employee = Employee::whereKey($employee->id)->lockForUpdate()->firstOrFail();
+            $hour = $employee->availableHours()->findOrFail($hour->id);
+            $data = $request->safe()->except('schedule_confirmation');
+            $impact->confirmAvailabilityChange($employee, $hour, $data, $request->validated('schedule_confirmation'));
+            $hour->update($data);
+        });
 
         return back()->with('success', 'Hora actualizada correctamente.');
     }
 
-    public function destroyAssignedHour(Employee $employee, AvailableHour $hour)
+    public function destroyAssignedHour(Request $request, Employee $employee, AvailableHour $hour, ScheduleImpactService $impact): RedirectResponse
     {
-        $deleted = $employee->availableHours()->where('id', $hour->id)->delete();
+        $data = $request->validate(['schedule_confirmation' => ['sometimes', 'string', 'size:64']]);
 
-        if (! $deleted) {
-            return response()->json([
-                'message' => 'No se pudo eliminar el registro.',
-            ], 400);
-        }
+        DB::transaction(function () use ($employee, $hour, $impact, $data): void {
+            $employee = Employee::whereKey($employee->id)->lockForUpdate()->firstOrFail();
+            $hour = $employee->availableHours()->findOrFail($hour->id);
+            $impact->confirmAvailabilityChange($employee, $hour, null, $data['schedule_confirmation'] ?? null);
+            $hour->delete();
+        });
 
         return back()->with('success', 'Hora eliminada correctamente.');
     }
@@ -343,7 +349,7 @@ class EmployeeController extends Controller
         ]);
     }
 
-    public function storeTimeRecord(Request $request, AssignedHour $work)
+    public function storeTimeRecord(Request $request, AssignedHour $work): RedirectResponse
     {
         abort_unless($request->user()?->employee?->time_record_mode === Employee::TIME_RECORD_WORK, 403);
         $this->authorize('view', $work);
@@ -364,7 +370,8 @@ class EmployeeController extends Controller
 
         DB::transaction(function () use ($data, $employee, $work): void {
             $employee = Employee::whereKey($employee->id)->lockForUpdate()->firstOrFail();
-            abort_unless($employee->time_record_mode === Employee::TIME_RECORD_WORK, 403);
+            abort_unless($employee->user->is_active && $employee->time_record_mode === Employee::TIME_RECORD_WORK, 403);
+            $work = $employee->assignedHours()->lockForUpdate()->findOrFail($work->id);
             $timeRecord = EmployeeTimeRecord::where('assigned_hour_id', $work->id)
                 ->where('employee_id', $employee->id)->whereNull('time_out')->latest('created_at')->first();
             if (! $timeRecord && $employee->timeRecords()->whereNull('time_out')->exists()) {

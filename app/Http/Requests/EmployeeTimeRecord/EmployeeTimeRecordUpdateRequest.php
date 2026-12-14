@@ -28,24 +28,7 @@ class EmployeeTimeRecordUpdateRequest extends FormRequest
     {
         return [
             function (Validator $validator): void {
-                $timeRecord = $this->route('employee_time_record');
-
-                if (! $timeRecord) {
-                    $timeRecord = $this->route('employeeTimeRecord');
-                }
-
-                if ($timeRecord && $timeRecord->assigned_hour_id && ! $timeRecord->time_out && ($this->filled('date_out') || $this->filled('time_out'))) {
-                    $validator->errors()->add('time_out', 'La salida debe registrarla la empleada desde su contador.');
-
-                    return;
-                }
-
-                if ($timeRecord && ! $timeRecord->assigned_hour_id && ! $this->filled('time_out')
-                    && $timeRecord->employee->timeRecords()->whereKeyNot($timeRecord->id)->whereNull('time_out')->exists()) {
-                    $validator->errors()->add('time_out', __('employee_time_records.active_record_warning'));
-                }
-
-                if (! $this->filled('date_out') || ! $this->filled('time_out')) {
+                if ($validator->errors()->isNotEmpty() || ! $this->filled('date_out') || ! $this->filled('time_out')) {
                     return;
                 }
 

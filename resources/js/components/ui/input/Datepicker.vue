@@ -35,7 +35,7 @@ function parseDateString(str?: string | null): Date | null {
     ? [Number(isoMatch[3]), Number(isoMatch[2]), Number(isoMatch[1])]
     : str.split('/').map(Number)
   const d = new Date(year, month - 1, day)
-  return isValidDate(d) ? d : null
+  return isValidDate(d) && d.getDate() === day && d.getMonth() === month - 1 && d.getFullYear() === year ? d : null
 }
 
 function toDate(value?: string | Date | null): Date | null {
@@ -80,17 +80,15 @@ function prevMonth() {
   currentMonth.value = new Date(currentMonth.value.getFullYear(), currentMonth.value.getMonth() - 1, 1)
 }
 
+const minDate = computed(() => parseDateString(props.minDate))
+const maxDate = computed(() => parseDateString(props.maxDate))
+
 const years = computed(() => {
   const displayed = currentMonth.value.getFullYear()
   const now = new Date().getFullYear()
 
-  const minYear = props.minDate
-    ? new Date(props.minDate).getFullYear()
-    : now - 100
-
-  const maxYear = props.maxDate
-    ? new Date(props.maxDate).getFullYear()
-    : Math.max(now, displayed)
+  const minYear = minDate.value?.getFullYear() ?? now - 100
+  const maxYear = maxDate.value?.getFullYear() ?? Math.max(now, displayed, minYear)
 
   const length = maxYear - minYear + 1;
 
@@ -124,24 +122,8 @@ function isSelected(d: Date) {
   return selected.value?.toDateString() === d.toDateString()
 }
 
-function stripTime(date: Date): Date {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate())
-}
-
 function isDisabled(d: Date) {
-  const day = stripTime(d)
-
-  if (props.minDate) {
-    const min = stripTime(new Date(props.minDate))
-    if (day < min) return true
-  }
-
-  if (props.maxDate) {
-    const max = stripTime(new Date(props.maxDate))
-    if (day > max) return true
-  }
-
-  return false
+  return (minDate.value !== null && d < minDate.value) || (maxDate.value !== null && d > maxDate.value)
 }
 
 function firstDayOffset() {

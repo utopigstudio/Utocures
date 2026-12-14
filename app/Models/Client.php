@@ -131,14 +131,7 @@ class Client extends Model implements AuditableContract
      */
     public function assignedHoursTemplates(): HasMany
     {
-        return $this->hasMany(AssignedHoursTemplate::class)
-            ->where(function ($query) {
-                $query->whereNull('date_end')
-                    ->orWhere('date_end', '>=', now()->toDateString());
-            })
-            ->whereHas('employee.user', function ($query) {
-                $query->where('is_active', true);
-            });
+        return $this->hasMany(AssignedHoursTemplate::class);
     }
 
     /**

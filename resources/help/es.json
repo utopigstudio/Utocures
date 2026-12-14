@@ -108,7 +108,7 @@
                     "Si vas a anotar datos como idioma, alergias o preferencias, abre Características y prepara también las opciones.",
                     "Abre Empleados, crea la ficha y selecciona en ella los servicios que puede realizar; añade después su disponibilidad horaria.",
                     "Abre Clientes, crea la ficha y selecciona los servicios que necesita.",
-                    "Desde la ficha del cliente, en Asignación de tareas, pulsa Añadir horario y elige el servicio y la empleada."
+                    "Desde la ficha del cliente, en Servicios programados, pulsa Añadir servicio y elige el servicio y la empleada."
                 ],
                 "result": "Cada paso solo puede elegir lo que ya existe: sin servicio no hay ficha completa, y sin una ficha con servicio y disponibilidad no hay horario que crear."
             }
@@ -313,7 +313,7 @@
                     "Si vas a describir a personas con datos concretos (idioma, alergias, preferencias...), pulsa Características y prepáralas también; son opcionales.",
                     "Pulsa Empleados, crea las fichas y después edítalas para añadir su disponibilidad horaria.",
                     "Pulsa Clientes, crea cada ficha y selecciona los servicios que necesita.",
-                    "Abre la ficha del cliente con Visualizar. Baja a Asignación de tareas y pulsa Añadir horario para asignar día, horas y empleada.",
+                    "Abre la ficha del cliente con Visualizar. Baja a Servicios programados y pulsa Añadir servicio para asignar día, horas y empleada.",
                     "Comprueba las visitas en la ficha de la empleada. A medida que fiche, podrás consultar lo trabajado en Registros de horas."
                 ],
                 "result": "La planificación queda preparada cuando existen las visitas. Crear solo las fichas no asigna trabajos."
@@ -351,7 +351,7 @@
             },
             {
                 "question": "¿Cómo elimino un servicio?",
-                "answer": "La pantalla actual de Servicios ofrece crear y editar, pero no muestra un botón para eliminar el servicio. Quitar un servicio de una ficha de cliente o empleada solo lo desasigna de esa persona; no elimina el servicio del catálogo."
+                "answer": "Abre el servicio en Editar y pulsa Eliminar. Si tiene horarios o visitas vinculados, no se puede borrar. Para retirarlo solo de una ficha, edita los servicios de ese cliente o empleada."
             }
         ],
         "related": ["clients", "employees", "characteristics", "schedules"],
@@ -406,7 +406,7 @@
             },
             {
                 "question": "¿Cómo influyen las características en las trabajadoras que puedo asignar a un servicio?",
-                "answer": "No influyen: hoy no forman parte del filtro de asignación. Lo que decide quién puede aparecer como opción es el servicio asignado a la empleada, que esté activa, su disponibilidad horaria y que no tenga otra visita en esas horas."
+                "answer": "Las características no influyen en la selección. Se comprueban la cuenta, la modalidad de fichaje, el servicio, la disponibilidad, las visitas y las ausencias."
             },
             {
                 "question": "¿Por qué una trabajadora no aparece entre las opciones disponibles?",
@@ -459,7 +459,7 @@
         "href": "/clients",
         "steps": ["Pulsa Clientes en el menú lateral izquierdo. En el móvil, abre primero el menú con el botón de arriba a la izquierda."],
         "effects": [
-            "Eliminar un cliente lo retira del listado y desactiva su acceso. Revisa antes sus visitas y documentos: eliminar la ficha no sustituye la revisión de esos trabajos.",
+            "Al confirmar la eliminación de un cliente, se desactiva su acceso y se cancelan las visitas pendientes sin fichajes desde hoy. Se conservan el historial y las visitas con fichajes.",
             "Guardar el IBAN no hace un cargo en la cuenta bancaria."
         ],
         "questions": [
@@ -477,7 +477,7 @@
             },
             {
                 "question": "¿Cómo consulto sus horarios y trabajadoras asignadas?",
-                "answer": "Abre la ficha con Visualizar y baja a Asignación de tareas: ahí ves el calendario con los horarios y la trabajadora asignada a cada uno."
+                "answer": "En Servicios programados verás las plantillas de esta semana. En Trabajadoras asignadas puedes consultar y editar también las futuras, con sus días, horas, periodicidad y fechas de vigencia."
             },
             {
                 "question": "¿Puedo exportar el listado de clientes a Excel?",
@@ -625,9 +625,9 @@
                 "steps": [
                     "Pulsa los tres puntos de la fila del cliente y después Editar.",
                     "Baja a Servicios y selecciona todos los que necesite. Pulsa Guardar cambios.",
-                    "Abre la ficha con Visualizar y baja a Asignación de tareas.",
-                    "Pulsa Añadir horario y crea el primer servicio con sus días, horas y trabajadora.",
-                    "Repite Añadir horario para los demás servicios. Puedes elegir otra trabajadora en cada horario."
+                    "Abre la ficha con Visualizar y baja a Servicios programados.",
+                    "Pulsa Añadir servicio y crea el primer servicio con sus días, horas y trabajadora.",
+                    "Repite Añadir servicio para los demás servicios. Puedes elegir otra trabajadora en cada horario."
                 ],
                 "result": "Los servicios quedan en la misma ficha. Cada visita conserva su servicio y trabajadora; todas muestran la dirección del cliente."
             }
@@ -669,13 +669,13 @@
             "Pulsa Empleados en el menú lateral izquierdo."
         ],
         "effects": [
-            "Desactivar una empleada impide que entre. No cancela sus visitas; debes organizar las sustituciones por separado.",
+            "Una empleada desactivada no puede entrar ni recibir nuevas asignaciones. Las visitas ya generadas se conservan y la creación automática de nuevas visitas queda en pausa. Revisa los servicios asignados y organiza las sustituciones.",
             "La fecha de fin de contrato puede generar avisos antes del vencimiento. No desactiva la cuenta ni cancela trabajos cuando llega ese día."
         ],
         "questions": [
             {
                 "question": "Una persona no aparece para un servicio.",
-                "answer": "Revisa que su cuenta esté activa, que tenga ese servicio asignado, que tenga disponibilidad suficiente para todos los días elegidos y que no tenga otra asignación solapada. La disponibilidad se configura en su propia guía."
+                "answer": "Revisa que la cuenta esté activa y que la empleada fiche por trabajo asignado. Comprueba el servicio y la disponibilidad. Busca visitas solapadas o ausencias en las fechas elegidas."
             },
             {
                 "question": "¿Añadir disponibilidad significa que ya tiene trabajo?",
@@ -729,7 +729,7 @@
                     "Si necesitas cambiar datos personales, pulsa Editar en la parte superior de la ficha.",
                     "Cambia los campos necesarios y pulsa Guardar cambios."
                 ],
-                "result": "Cambiar datos o disponibilidad no cambia por sí solo los horarios ya asignados."
+                "result": "Si el cambio afecta a trabajos previstos, revisa el aviso antes de confirmar. Las visitas que mantengas deben revisarse en Servicios asignados."
             },
             {
                 "title": "Eliminar un elemento del listado",
@@ -757,7 +757,7 @@
                 "steps": [
                     "Abre la ficha del empleado y pulsa Editar. En Modalidad de fichaje, selecciona Personal administrativo · fichaje libre y guarda.",
                     "La persona conserva su cuenta de empleado. Esta modalidad no es el rol admin: los admins solo gestionan la plataforma y no fichan.",
-                    "El personal de servicios mantiene la modalidad por trabajo asignado. Las horas disponibles no restringen el fichaje libre ni generan horas asignadas.",
+                    "Con el fichaje libre se conservan las visitas ya generadas. Se suspenden las nuevas asignaciones, la generación automática de visitas y los avisos de entrada a visitas.",
                     "No cambies la modalidad con un fichaje abierto: primero debe finalizarse. El histórico se conserva."
                 ],
                 "result": "El personal administrativo ficha desde su dashboard de empleado sin necesitar trabajos asignados."
@@ -779,12 +779,12 @@
         "effects": [
             "La disponibilidad solo indica cuándo podría trabajar la persona; no crea ninguna visita. Los horarios concretos se crean aparte, desde la ficha del cliente.",
             "Un horario que se sale de la disponibilidad registrada no deja elegir a esa persona al programar un servicio.",
-            "Cambiar o reducir la disponibilidad no elimina ni avisa sobre los horarios que esa persona ya tenía asignados fuera del nuevo tramo: revísalos aparte."
+            "Si el cambio deja visitas fuera de la disponibilidad, verás un aviso antes de guardar. Puedes cancelar o confirmar el cambio y reorganizar las visitas."
         ],
         "questions": [
             {
                 "question": "¿Para qué sirve la disponibilidad semanal?",
-                "answer": "Marca en qué días y horas puede aceptar trabajo una empleada. Utocures solo la muestra como opción para un horario si ese horario cabe dentro de un tramo de su disponibilidad."
+                "answer": "La visita debe caber en un único tramo. Por ejemplo, para una visita de 11:00 a 13:00 necesitas un tramo que incluya esas dos horas. Dos tramos de 09:00 a 12:00 y de 12:00 a 15:00 se consideran independientes."
             },
             {
                 "question": "¿Cómo indico jornadas partidas?",
@@ -800,15 +800,15 @@
             },
             {
                 "question": "¿Qué pasa si cambio la disponibilidad de una trabajadora?",
-                "answer": "Los horarios que ya tenía asignados no se eliminan ni se avisan automáticamente aunque dejen de encajar en la nueva disponibilidad. Revisa sus visitas después de reducir un tramo."
+                "answer": "Revisa el aviso si alguna asignación queda fuera del nuevo horario. Si decides guardar igualmente, organiza los cambios necesarios desde Servicios asignados."
             },
             {
                 "question": "¿Cómo influye la disponibilidad en las asignaciones?",
-                "answer": "Al crear o cambiar un horario, solo aparecen como opción las empleadas activas que tienen ese servicio y cuya disponibilidad cubre completamente las horas elegidas, sin solaparse con otra visita."
+                "answer": "Cada día del servicio debe tener un tramo que cubra la visita completa. La hora final de cada tramo debe ser posterior a la inicial."
             },
             {
                 "question": "¿Por qué una trabajadora no aparece disponible para un determinado servicio?",
-                "answer": "Revisa, en este orden: que tenga el servicio seleccionado en su ficha, que su cuenta esté activa, que su disponibilidad cubra ese tramo exacto, y que no tenga ya otra visita en esas horas."
+                "answer": "Revisa que la cuenta esté activa y que la empleada fiche por trabajo asignado. Comprueba el servicio y la disponibilidad. Busca visitas solapadas o ausencias en las fechas elegidas."
             }
         ],
         "related": ["employees", "schedules", "calendars"],
@@ -830,7 +830,7 @@
                     "En la ventana que se abre, corrige Hora inicio u Hora fin y pulsa Guardar cambios.",
                     "Si necesitas quitarlo, pulsa Eliminar en esa misma ventana."
                 ],
-                "result": "Cambiar o quitar un tramo no avisa sobre los horarios que ya dependían de él: revísalos en Servicios asignados de la ficha de la empleada."
+                "result": "Si el cambio afecta a trabajos programados, revisa el aviso y comprueba las visitas en Servicios asignados."
             }
         ]
     },
@@ -851,7 +851,7 @@
         "questions": [
             {
                 "question": "¿Qué diferencia hay entre el calendario del cliente y el de la empleada?",
-                "answer": "El del cliente (Asignación de tareas) es donde programas los servicios: eliges qué servicio, en qué horario, con qué recurrencia y qué trabajadora lo hará. El de la empleada (Servicios asignados) es una vista de consulta: muestra las visitas que ya tiene asignadas y permite abrirlas para revisarlas o cambiarlas."
+                "answer": "En Servicios programados de la ficha del cliente gestionas las plantillas. El calendario muestra las de esta semana y la lista incluye también las futuras. En Servicios asignados de la ficha de la empleada consultas y modificas las visitas concretas, incluidas las sustituciones."
             },
             {
                 "question": "¿Para qué sirve el calendario de disponibilidad horaria de una empleada?",
@@ -859,19 +859,19 @@
             },
             {
                 "question": "Si asigno una trabajadora a un servicio desde la ficha del cliente, ¿tengo que repetir el paso en su ficha?",
-                "answer": "No. En cuanto guardas el horario desde la ficha del cliente, esa visita aparece automáticamente en el calendario Servicios asignados de la trabajadora elegida."
+                "answer": "No. Al guardar la programación, las visitas aparecen en Servicios asignados de la trabajadora. Las visitas repetidas se preparan con hasta 90 días de antelación."
             },
             {
                 "question": "¿Puedo crear una visita directamente desde el calendario de disponibilidad de una empleada?",
-                "answer": "No. Ese calendario solo define tramos de disponibilidad. Los servicios se programan siempre desde Asignación de tareas, en la ficha del cliente."
+                "answer": "No. Ese calendario solo define tramos de disponibilidad. Los servicios se programan siempre desde Servicios programados, en la ficha del cliente."
             },
             {
                 "question": "Cambié la disponibilidad de una trabajadora, ¿desaparecen sus visitas de esas horas?",
-                "answer": "No automáticamente. Reducir o cambiar la disponibilidad no elimina ni avisa sobre los horarios ya asignados fuera del nuevo tramo; revisa Servicios asignados de esa empleada después del cambio."
+                "answer": "No. Si aparecen incompatibilidades, revisa el aviso antes de guardar. Después comprueba las visitas de la empleada en Servicios asignados."
             },
             {
                 "question": "¿Desde qué calendario cambio el día o la hora de una visita concreta?",
-                "answer": "Desde cualquiera de los dos donde aparece: Asignación de tareas en la ficha del cliente, o Servicios asignados en la ficha de la empleada. Ambos abren la misma visita."
+                "answer": "Abre la ficha de la empleada y pulsa la visita en Servicios asignados. El calendario del cliente abre la plantilla que define la programación."
             }
         ],
         "related": ["schedules", "employee-availability", "clients", "employees"],
@@ -879,7 +879,7 @@
             {
                 "title": "Reconocer cada calendario antes de usarlo",
                 "steps": [
-                    "Abre la ficha de un cliente con Visualizar y baja a Asignación de tareas: aquí programas qué servicio, con qué recurrencia y qué trabajadora.",
+                    "Abre la ficha de un cliente con Visualizar y baja a Servicios programados: aquí programas qué servicio, con qué recurrencia y qué trabajadora.",
                     "Abre la ficha de una empleada con Visualizar y baja a Servicios asignados: aquí consultas y ajustas las visitas que ya tiene.",
                     "Edita esa misma ficha de empleada y baja a Disponibilidad horaria: aquí defines los tramos en que puede trabajar, no visitas concretas."
                 ],
@@ -899,9 +899,9 @@
         ],
         "effects": [
             "Las visitas repetidas se preparan con hasta 90 días de antelación y se van ampliando cada día. Si no ves una fecha muy lejana, puede que todavía no se haya preparado.",
-            "Cambiar un horario repetido que ya empezó puede rehacer las visitas desde hoy y sustituir cambios que hiciste en días concretos. Revisa las próximas visitas después de guardar.",
+            "Al editar la serie se respetan los cambios individuales, como una sustitución o un cambio de hora. Para ajustar una visita concreta, abre Servicios asignados en la ficha de la empleada.",
             "Adelantar la fecha final puede quitar visitas posteriores a esa fecha. La herramienta impide cambios que afecten a visitas con fichajes.",
-            "Una empleada con vacaciones o una baja registrada en esas fechas puede seguir apareciendo en la lista de selección, marcada con un aviso de ausencia: revisa ese aviso antes de confirmar."
+            "Una ausencia impide asignar o modificar una visita puntual en las horas afectadas. En una serie semanal o quincenal verás un aviso y podrás guardar la programación. Organiza las sustituciones de esos días."
         ],
         "questions": [
             {
@@ -930,15 +930,15 @@
             },
             {
                 "question": "¿Qué hago si un horario quincenal no aparece en los días esperados?",
-                "answer": "La quincena se cuenta desde la fecha de inicio del horario (la semana de esa fecha es la primera «semana buena»). Si una visita no aparece, comprueba esa fecha de inicio, que el día de la semana esté marcado en Recurrencia y que no sea anterior al inicio."
+                "answer": "La semana de inicio marca el ciclo de dos semanas. Al cambiar únicamente la hora de una serie en curso se conserva el ciclo original. Comprueba los días marcados y el periodo de vigencia."
             },
             {
                 "question": "¿Cómo decide Utocures qué trabajadoras son compatibles?",
-                "answer": "Solo aparecen como opción las empleadas activas que tienen el servicio seleccionado en su ficha, cuya disponibilidad cubre las horas elegidas y que no tienen otra visita en ese mismo horario. Las características no forman parte de este cálculo."
+                "answer": "Se necesita una cuenta activa, fichaje por trabajo asignado, el servicio seleccionado y disponibilidad completa sin otras visitas solapadas. Para una sola visita se comprueban también las ausencias. Las características no intervienen."
             },
             {
                 "question": "¿Por qué no aparece una trabajadora que quiero asignar?",
-                "answer": "Revisa en este orden: que tenga el servicio, que su cuenta esté activa, que su disponibilidad cubra exactamente esas horas y que no tenga otra visita solapada. Si tiene vacaciones o baja esas fechas, seguirá apareciendo pero con un aviso: revísalo antes de confirmar."
+                "answer": "Comprueba que la cuenta esté activa, que fiche por trabajo asignado y que tenga el servicio y la disponibilidad necesarios. Revisa los solapamientos y las ausencias. Una ausencia impide la asignación puntual y genera un aviso al programar una serie."
             },
             {
                 "question": "¿Puedo cambiar una asignación solo para un día concreto?",
@@ -950,7 +950,7 @@
             },
             {
                 "question": "Si varias trabajadoras hacen horas distintas en el mismo servicio y cliente, ¿cómo lo programo?",
-                "answer": "Cada trabajadora necesita su propio horario: crea un Añadir horario distinto para cada una, con sus propias horas y días, todos con el mismo cliente y servicio. Un único horario solo admite una trabajadora."
+                "answer": "Pulsa Añadir servicio una vez por cada trabajadora. Elige el mismo servicio y concreta los días y las horas de cada una."
             },
             {
                 "question": "¿Cómo asigno cuatro trabajadoras al mismo servicio de 09:00 a 17:00?",
@@ -964,13 +964,13 @@
                 "steps": [
                     "Pulsa Clientes en el menú lateral.",
                     "En la fila del cliente, pulsa los tres puntos y después Visualizar.",
-                    "Baja a Asignación de tareas y pulsa Añadir horario, a la derecha del título.",
+                    "Baja a Servicios programados y pulsa Añadir servicio, a la derecha del título.",
                     "En la ventana que se abre, pulsa Servicio y elige el trabajo que necesita el cliente.",
                     "Rellena Hora inicio y Hora fin. Por ejemplo, 09:00 y 11:00.",
                     "Pulsa Recurrencia. Elige Una sola vez si será un único día, Semanal si se repite cada semana, o la opción quincenal si se repite cada dos semanas.",
-                    "Si elegiste Una sola vez, indica la Fecha. Si se repite, marca los días de la semana e indica desde qué fecha empieza. Añade fecha final si sabes cuándo termina.",
-                    "Baja a Selecciona trabajadora para realizar este servicio. Pulsa la persona que hará el trabajo. Si no aparece nadie, revisa servicio, horas y disponibilidad; si aparece con un aviso de ausencia, revísalo antes de confirmar.",
-                    "Revisa los datos y pulsa Crear, abajo a la derecha.",
+                    "Si elegiste Una sola vez, indica la fecha. Para una serie, elige los días de la semana y revisa que el periodo incluya al menos una visita.",
+                    "Elige una trabajadora disponible. Si aparece un aviso de ausencia en una serie, revisa qué visitas necesitan sustitución.",
+                    "Revisa los datos y pulsa Guardar servicio.",
                     "Pulsa Empleados en el menú lateral, abre la ficha de la persona con Visualizar y revisa las próximas visitas en Servicios asignados."
                 ],
                 "result": "La empleada verá las visitas en su agenda. Crear el horario no inicia ningún fichaje."
@@ -989,8 +989,8 @@
             {
                 "title": "Cambiar o terminar un horario que se repite",
                 "steps": [
-                    "Pulsa Clientes, abre la ficha del cliente con Visualizar y baja a Asignación de tareas.",
-                    "Pulsa el horario en el calendario del cliente.",
+                    "Pulsa Clientes, abre la ficha del cliente con Visualizar y baja a Servicios programados.",
+                    "Pulsa el horario de esta semana en el calendario o busca la plantilla en Trabajadoras asignadas y pulsa Editar.",
                     "Cambia las horas o días que corresponda. Para indicar cuándo acaba, rellena la fecha de finalización.",
                     "Pulsa Guardar cambios.",
                     "Revisa las próximas visitas en la ficha de la empleada, especialmente si habías cambiado alguna por separado.",
@@ -1014,7 +1014,7 @@
         ],
         "effects": [
             "No se pueden guardar dos periodos que coincidan en el tiempo para la misma persona. Revisa las fechas si aparece ese error.",
-            "Registrar el periodo no cancela ni reasigna las visitas de esos días por sí solo: si vuelves a seleccionar a esa persona en un horario de esas fechas, la lista de trabajadoras se lo permite igualmente, pero muestra un aviso de ausencia."
+            "Registrar una ausencia mantiene las visitas existentes. Revisa las sustituciones necesarias. En las horas afectadas, una ausencia bloquea una nueva asignación puntual o un cambio individual y genera un aviso al programar una serie."
         ],
         "questions": [
             {
@@ -2269,7 +2269,7 @@
             },
             {
                 "question": "Una trabajadora no aparece para poder asignarla.",
-                "answer": "Comprueba en este orden: que tenga el servicio seleccionado, que su cuenta esté activa, que su disponibilidad cubra exactamente esas horas y que no tenga otra visita en ese horario. Las características no influyen en esta lista.",
+                "answer": "Revisa que la cuenta esté activa y que la empleada fiche por trabajo asignado. Comprueba el servicio y la disponibilidad. Busca visitas solapadas o ausencias en las fechas elegidas.",
                 "guide": "schedules"
             },
             {
@@ -2284,7 +2284,7 @@
             },
             {
                 "question": "La recurrencia quincenal no aparece en los días correctos.",
-                "answer": "La quincena se cuenta desde la fecha de inicio del horario. Revisa esa fecha, que el día de la semana esté marcado y que la visita esperada no sea anterior al inicio.",
+                "answer": "Comprueba el día de la semana y las fechas de vigencia. La serie se repite cada dos semanas y conserva su ciclo al cambiar solo la hora.",
                 "guide": "schedules"
             },
             {
@@ -2329,7 +2329,7 @@
             },
             {
                 "question": "¿Cómo sé si el problema está en la disponibilidad, el servicio o la asignación?",
-                "answer": "Revisa siempre en este orden: 1) que la empleada tenga el servicio seleccionado en su ficha, 2) que su cuenta esté activa, 3) que su disponibilidad cubra exactamente esas horas, 4) que no tenga otra visita solapada. El primer punto que falle es la causa.",
+                "answer": "Revisa que la cuenta esté activa y que la empleada fiche por trabajo asignado. Comprueba el servicio y la disponibilidad. Busca visitas solapadas o ausencias en las fechas elegidas.",
                 "guide": "employee-availability"
             }
         ],

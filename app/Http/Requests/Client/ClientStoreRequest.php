@@ -42,6 +42,7 @@ class ClientStoreRequest extends FormRequest
             'is_partner' => ['required', 'boolean'],
             'automatic_invoice' => ['required', 'boolean'],
             'services' => ['nullable', 'array'],
+            'schedule_confirmation' => ['sometimes', 'nullable', 'string', 'size:64'],
             'services.*' => ['string', 'exists:services,id'],
             'characteristics' => ['nullable', 'array'],
             'characteristics.*' => ['string', 'exists:characteristic_options,id'],

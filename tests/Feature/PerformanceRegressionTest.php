@@ -68,13 +68,16 @@ test('employee hours are filtered paginated and isolated from other employees', 
         ->where('time_records.total', 12)
         ->has('time_records.data', 10)
         ->where('time_records.data.0.date_in', '12-10-2026')
-        ->where('filters.filter_period', 'monthly'));
+        ->where('filters.filter_month', '10')
+        ->where('filters.filter_year', '2026'));
     $this->get($response->inertiaProps('time_records.next_page_url'))
         ->assertOk()->assertInertia(fn (Assert $page) => $page->has('time_records.data', 2));
-    $this->get(route('employee.hours-worked', ['filter_date' => '2026-09-10', 'filter_period' => 'yearly']))
-        ->assertOk()->assertInertia(fn (Assert $page) => $page->where('time_records.total', 13));
-    $this->get(route('employee.hours-worked', ['filter_date' => '2026-09-10']))
-        ->assertOk()->assertInertia(fn (Assert $page) => $page->where('time_records.total', 1));
+    $this->get(route('employee.hours-worked', ['filter_month' => 10, 'filter_year' => 2025]))
+        ->assertOk()->assertInertia(fn (Assert $page) => $page->where('time_records.total', 1)
+        ->where('time_records.data.0.date_in', '01-10-2025'));
+    $this->get(route('employee.hours-worked', ['filter_month' => 9]))
+        ->assertOk()->assertInertia(fn (Assert $page) => $page->where('time_records.total', 1)
+        ->where('time_records.data.0.date_in', '30-09-2026'));
 });
 
 test('employee hours reject invalid filters and sorting', function (array $query, string $field) {
@@ -83,8 +86,8 @@ test('employee hours reject invalid filters and sorting', function (array $query
     $this->actingAs($employee->user)->get(route('employee.hours-worked', $query))
         ->assertRedirect()->assertSessionHasErrors($field);
 })->with([
-    'invalid date' => [['filter_date' => '2026-02-30'], 'filter_date'],
-    'invalid period' => [['filter_period' => 'all'], 'filter_period'],
+    'invalid month' => [['filter_month' => 13], 'filter_month'],
+    'invalid year' => [['filter_year' => 2027], 'filter_year'],
     'unbounded page size' => [['per_page' => 1000], 'per_page'],
     'unknown sort' => [['sort' => 'password'], 'sort'],
     'invalid direction' => [['dir' => 'invalid'], 'dir'],

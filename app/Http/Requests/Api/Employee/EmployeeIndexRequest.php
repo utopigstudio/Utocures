@@ -22,9 +22,9 @@ class EmployeeIndexRequest extends FormRequest
             'service_id' => ['required', 'string', 'exists:services,id'],
             'time_start' => ['required', 'date_format:H:i'],
             'time_end' => ['required', 'date_format:H:i', 'after:time_start'],
-            'date' => ['required_if:recurrency,0', 'nullable', 'date'],
-            'date_start' => ['nullable', 'date'],
-            'date_end' => ['nullable', 'date', 'after_or_equal:date_start'],
+            'date' => ['required_if:recurrency,0', 'nullable', 'date_format:Y-m-d'],
+            'date_start' => ['nullable', 'date_format:Y-m-d'],
+            'date_end' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:date_start'],
         ];
     }
 }

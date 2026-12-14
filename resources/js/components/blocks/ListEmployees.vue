@@ -2,7 +2,6 @@
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import InputError from '@/components/ui/input/InputError.vue';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useInitials } from '@/composables/useInitials';
 import type { Employee } from '@/types';
 import { useVModel } from '@vueuse/core';
@@ -50,6 +49,8 @@ interface EmployeeOption extends Employee {
 const employees = ref<EmployeeOption[]>([]);
 const unavailableEmployees = ref<EmployeeOption[]>([]);
 const loading = ref(false);
+const loadError = ref('');
+const canRetry = ref(false);
 const { getInitials } = useInitials();
 let fetchRequestId = 0;
 
@@ -74,9 +75,12 @@ onUnmounted(() => {
 
 function cleanEmployees() {
   fetchRequestId++;
+  modelValue.value = '';
   employees.value = [];
   unavailableEmployees.value = [];
   loading.value = false;
+  loadError.value = '';
+  canRetry.value = false;
 }
 
 const toApiDate = (value: string | Date) => {
@@ -100,6 +104,8 @@ async function fetchEmployees() {
   const requestId = ++fetchRequestId;
   const previousSelection = modelValue.value;
   loading.value = true;
+  loadError.value = '';
+  canRetry.value = false;
   employees.value = [];
   unavailableEmployees.value = [];
   modelValue.value = '';
@@ -123,7 +129,7 @@ async function fetchEmployees() {
     }
 
     const queryString = queryParams.toString();
-    const url = `/api/employees/options${queryString ? `?${queryString}` : ''}`;
+    const url = `${route('api.employees.index')}?${queryString}`;
 
     const res = await fetch(url, {
       method: 'GET',
@@ -134,30 +140,35 @@ async function fetchEmployees() {
       },
     });
 
-    if (!res.ok) {
-      throw new Error(`HTTP error! status: ${res.status}`);
-    }
-
     const data = await res.json();
 
     if (requestId !== fetchRequestId) {
       return;
     }
 
-    employees.value = data.data || [];
-    unavailableEmployees.value = data.unavailable || [];
+    if (res.status === 422) {
+      const messages = Object.values<string[]>(data.errors ?? {}).flat();
+      loadError.value = messages[0] || data.message || t('clients.employee_options_error');
+      return;
+    }
+
+    if (!res.ok || !Array.isArray(data.data) || !Array.isArray(data.unavailable)) {
+      throw new Error('Invalid employee options response');
+    }
+
+    employees.value = data.data;
+    unavailableEmployees.value = data.unavailable;
 
     if (employees.value.some((employee) => employee.id === previousSelection && employee.is_selectable !== false)) {
       modelValue.value = previousSelection;
     }
-  } catch (err) {
+  } catch {
     if (requestId !== fetchRequestId) {
       return;
     }
 
-    console.error('Error fetching employees:', err);
-    employees.value = [];
-    unavailableEmployees.value = [];
+    loadError.value = t('clients.employee_options_error');
+    canRetry.value = true;
   } finally {
     if (requestId === fetchRequestId) {
       loading.value = false;
@@ -202,7 +213,11 @@ watch(
 <template>
   <div>
     <label v-if="props.label" class="mr-4 text-lg">{{ props.label }}</label>
-    <div class="mt-4">
+    <div v-if="loadError" role="alert" class="mt-3 flex flex-wrap items-center gap-3 text-sm text-red-700">
+      {{ loadError }}
+      <Button v-if="canRetry" type="button" size="sm" variant="outline" @click="fetchEmployees">{{ $t('help.retry') }}</Button>
+    </div>
+    <div v-else-if="canFetchEmployees()" class="mt-4">
       <div class="max-h-100 overflow-y-auto bg-white">
         <table class="mt-6 w-full text-left text-sm leading-5 font-normal whitespace-nowrap text-blue-gray-800">
           <tbody v-if="employees.length" class="divide-y divide-blue-gray-200">
@@ -217,6 +232,10 @@ watch(
                   </Avatar>
                   <div class="min-w-0">
                     <div class="truncate">{{ item.user.name }}</div>
+                    <p v-if="item.unavailability_reason" class="mt-1 flex items-center gap-1 text-xs whitespace-normal text-amber-700">
+                      <AlertTriangle class="size-4 shrink-0" aria-hidden="true" />
+                      {{ item.unavailability_reason }}
+                    </p>
                   </div>
                 </div>
               </td>
@@ -227,21 +246,6 @@ watch(
               </td>
               <td class="py-4 pr-0 pl-0 text-right">
                 <div class="flex items-center justify-end gap-2">
-                  <Tooltip v-if="item.unavailability_reason">
-                    <TooltipTrigger as-child>
-                      <button
-                        type="button"
-                        class="inline-flex h-8 w-8 items-center justify-center rounded-full border border-amber-200 bg-amber-50 text-amber-600 transition-colors hover:bg-amber-100 focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:outline-none"
-                        :aria-label="item.unavailability_reason"
-                      >
-                        <AlertTriangle class="size-4" />
-                      </button>
-                    </TooltipTrigger>
-                    <TooltipContent side="top" align="end" class="max-w-64 text-sm leading-5">
-                      {{ item.unavailability_reason }}
-                    </TooltipContent>
-                  </Tooltip>
-
                   <Button
                     variant="secondary"
                     size="xs"
@@ -301,7 +305,9 @@ watch(
                 <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <p class="text-sm font-semibold break-words text-blue-gray-900">{{ employee.user.name }}</p>
                   <span class="inline-flex rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">
-                    {{ $t(employee.conflicts?.length ? 'clients.employee_schedule_conflict_label' : 'clients.employee_outside_availability_label') }}
+                    {{ $t(employee.conflicts?.length ? 'clients.employee_schedule_conflict_label'
+                      : employee.outside_availability ? 'clients.employee_outside_availability_label'
+                      : 'employees.status_type_absence') }}
                   </span>
                 </div>
                 <div v-if="employee.outside_availability" class="mt-2 flex items-start gap-2 text-sm leading-6 text-blue-gray-600">

@@ -90,6 +90,7 @@ function downloadExcel() {
         :sort-dir="props.dir ?? null"
         @sort-change="onSortChange"
         :actions="['view', 'edit', 'delete']"
+        :delete-description="t('clients.delete_schedule_warning')"
         resource="clients"
         @download-excel="downloadExcel"
       >

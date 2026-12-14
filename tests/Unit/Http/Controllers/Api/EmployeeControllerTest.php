@@ -113,12 +113,18 @@ test('respects alternate weeks and reports the first matching recurrence', funct
         ->assertJsonPath('unavailable.0.conflicts.0.date', '2026-11-17');
 });
 
-test('keeps absence warnings selectable without a schedule conflict', function () {
+test('blocks a single appointment during an absence but allows a series with a warning', function () {
     [$employee, , $service] = schedulingOptionsFixture();
     $employee->statusPeriods()->create(['type' => 'absence', 'start_at' => '2026-11-03 13:00', 'end_at' => '2026-11-03 18:00']);
     $this->actingAs(User::factory()->create(['role' => UserRole::ADMIN]));
 
-    $response = $this->getJson(employeeOptionsQuery($service, ['time_start' => '14:00', 'time_end' => '16:00']));
+    $hours = ['time_start' => '14:00', 'time_end' => '16:00'];
+    $this->getJson(employeeOptionsQuery($service, $hours))->assertOk()->assertJsonCount(0, 'data')
+        ->assertJsonPath('unavailable.0.is_selectable', false)
+        ->assertJsonPath('unavailable.0.blocking_status_period.type', 'absence');
+    $response = $this->getJson(employeeOptionsQuery($service, [
+        ...$hours, 'recurrency' => '1', 'date_start' => '2026-03-03', 'days_of_week' => [2],
+    ]));
     $response->assertOk()->assertJsonPath('data.0.is_selectable', true)->assertJsonCount(0, 'unavailable');
     expect($response->json('data.0.unavailability_reason'))->toBeString()->not->toBeEmpty();
 });

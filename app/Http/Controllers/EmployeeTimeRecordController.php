@@ -12,8 +12,11 @@ use App\Models\Note;
 use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Maatwebsite\Excel\Facades\Excel;
 use OwenIt\Auditing\Events\AuditCustom;
@@ -54,16 +57,53 @@ class EmployeeTimeRecordController extends Controller
         return $this->indexByEmployee($filters, $sort, $dir, $requestedSort, $requestedDir, $employeeOptions, (int) ($request->validated('per_page') ?? 15));
     }
 
-    public function update(EmployeeTimeRecordUpdateRequest $request, EmployeeTimeRecord $employeeTimeRecord)
+    public function update(EmployeeTimeRecordUpdateRequest $request, EmployeeTimeRecord $employeeTimeRecord): RedirectResponse
     {
         $data = $request->validated();
+        DB::transaction(function () use ($employeeTimeRecord, $data): void {
+            $employee = Employee::query()->lockForUpdate()->findOrFail($employeeTimeRecord->employee_id);
+            $record = $employee->timeRecords()->lockForUpdate()->findOrFail($employeeTimeRecord->id);
+            $this->ensureCorrectionAllowed($employee, $record, $data['time_out'] ?? null);
+            $this->saveCorrection($record, $data);
+        });
+
+        return back()->with('success', 'Registro de tiempo actualizado correctamente.');
+    }
+
+    private function ensureCorrectionAllowed(Employee $employee, EmployeeTimeRecord $record, ?string $timeOut): void
+    {
+        if ($timeOut !== null) {
+            if ($record->assigned_hour_id && ! $record->time_out) {
+                throw ValidationException::withMessages(['time_out' => __('employee_time_records.employee_must_close_record')]);
+            }
+
+            return;
+        }
+
+        $recordMode = $record->assigned_hour_id ? Employee::TIME_RECORD_WORK : Employee::TIME_RECORD_FREE;
+        if (! $employee->user->is_active) {
+            throw ValidationException::withMessages(['time_out' => __('employee_time_records.reopen_inactive')]);
+        }
+
+        if ($employee->time_record_mode !== $recordMode) {
+            throw ValidationException::withMessages(['time_out' => __('employee_time_records.reopen_mode_mismatch')]);
+        }
+
+        if ($employee->timeRecords()->whereKeyNot($record->id)->whereNull('time_out')->exists()) {
+            throw ValidationException::withMessages(['time_out' => __('employee_time_records.active_record_warning')]);
+        }
+    }
+
+    /** @param  array{date_in: string, time_in: string, date_out?: ?string, time_out?: ?string, modification_reason: string}  $data */
+    private function saveCorrection(EmployeeTimeRecord $employeeTimeRecord, array $data): void
+    {
         $reason = $data['modification_reason'];
         unset($data['modification_reason']);
 
         $originalValues = $this->trackedTimeRecordValues($employeeTimeRecord);
         $updatedValues = $this->normalizeTimeRecordValues($data);
 
-        EmployeeTimeRecord::withoutAuditing(function () use ($employeeTimeRecord, $updatedValues) {
+        EmployeeTimeRecord::withoutAuditing(function () use ($employeeTimeRecord, $updatedValues): void {
             $employeeTimeRecord->update($updatedValues);
         });
 
@@ -89,8 +129,6 @@ class EmployeeTimeRecordController extends Controller
         ];
 
         Event::dispatch(new AuditCustom($employeeTimeRecord));
-
-        return back()->with('success', 'Registro de tiempo actualizado correctamente.');
     }
 
     private function indexByEmployee(array $filters, string $sort, string $dir, ?string $requestedSort, ?string $requestedDir, array $employeeOptions, int $perPage)

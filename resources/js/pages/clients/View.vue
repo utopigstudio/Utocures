@@ -8,14 +8,13 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { AppLayout, LayoutTabs } from '@/layouts';
 import type { AssignedHourTemplate, BreadcrumbItem, Client, File as FileType, ServiceOption, TabItem } from '@/types';
 import { Link, router } from '@inertiajs/vue3';
-import { addDays, format, startOfWeek } from 'date-fns';
 import { BadgeCheck, Clock3, FileText, Pencil, Phone, Star, Trash2, UserRound, Users } from 'lucide-vue-next';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 interface Props {
   client: Client;
-  assigned_hours_templates: AssignedHourTemplate[];
+  assigned_hours_templates: (AssignedHourTemplate & { current_week_dates: string[] })[];
   services: ServiceOption[];
   files: FileType[];
 }
@@ -38,51 +37,32 @@ const tabItems: TabItem[] = [
   { title: t('clients.notes'), href: route('clients.notes', props.client.id) },
 ];
 
-const formatCallback = (events: AssignedHourTemplate[] = []) => {
-  if (!events?.length) return [];
+const calendarEvents = computed(() => props.assigned_hours_templates.flatMap((template) =>
+  template.current_week_dates.map((date) => {
+    const inactive = template.employee?.user?.is_active === false;
+    const name = template.employee?.user?.name ?? t('clients.employee_unavailable');
 
-  const formatted: any[] = [];
-  const currentWeekMonday = startOfWeek(new Date(), { weekStartsOn: 1 });
+    return {
+      id: `${template.id}-${date}`,
+      title: [inactive ? `${name} · ${t('clients.inactive_employee')}` : name, template.service?.name].filter(Boolean).join('\n'),
+      start: `${date}T${template.time_start}`,
+      end: `${date}T${template.time_end}`,
+      backgroundColor: inactive ? 'var(--color-warning-100)' : 'var(--color-success-100)',
+      borderColor: inactive ? 'var(--color-warning-600)' : 'var(--color-success-600)',
+      textColor: inactive ? 'var(--color-warning-700)' : 'var(--color-success-700)',
+      extendedProps: { id: template.id },
+    };
+  }),
+));
 
-  for (const item of events) {
-    const cloned = JSON.parse(JSON.stringify(item));
-    const days = Number(cloned.recurrency) === 0
-      ? [dayOfWeek(cloned.date)]
-      : (cloned.days_of_week ?? []).map(Number);
-    for (const day of days) {
-      if (day === null || day < 0 || day > 6) continue;
+function editTemplate(template: AssignedHourTemplate) {
+  templateModify.value = template;
+  modalShow.value = true;
+}
 
-      const date = addDays(currentWeekMonday, day === 0 ? 6 : day - 1);
-      formatted.push({
-        id: `${cloned.id}-${day}`,
-        title: cloned.employee.user.name + '<br>' + (cloned.service?.name || t('clients.no_service')),
-        start: `${format(date, 'yyyy-MM-dd')}T${cloned.time_start}`,
-        end: `${format(date, 'yyyy-MM-dd')}T${cloned.time_end}`,
-        backgroundColor: 'var(--color-success-100)',
-        borderColor: 'var(--color-success-600)',
-        textColor: 'var(--color-success-700)',
-        extendedProps: { ...cloned, original_id: cloned.id },
-      });
-    }
-  }
-
-  return formatted;
-};
-
-function dayOfWeek(value?: string | null): number | null {
-  if (!value) return null;
-
-  const iso = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  const local = value.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-
-  if (!iso && !local) return null;
-
-  const [, first, month, last] = iso ?? local!;
-  const year = Number(iso ? first : last);
-  const day = Number(iso ? last : first);
-  const date = new Date(year, Number(month) - 1, day);
-
-  return Number.isNaN(date.getTime()) ? null : date.getDay();
+function editCalendarTemplate(_start: string, _end: string, _day: number, templateId: string) {
+  const template = props.assigned_hours_templates.find((item) => item.id === templateId);
+  if (template) editTemplate(template);
 }
 
 function reloadHourTemplates() {
@@ -118,7 +98,7 @@ const grouped_characteristics = computed(() => {
             <h2 class="text-2xl leading-8 font-bold text-gray-900 sm:truncate sm:text-3xl sm:tracking-tight">{{ props.client.name }}</h2>
           </div>
           <div class="mt-4 flex md:mt-0 md:ml-4 gap-x-6">
-            <ButtonDelete :action="route('clients.destroy', props.client.id)">
+            <ButtonDelete :action="route('clients.destroy', props.client.id)" :description="$t('clients.delete_schedule_warning')">
               <Trash2 class="text-white" />
               {{ $t('layout.delete') }}
             </ButtonDelete>
@@ -265,28 +245,23 @@ const grouped_characteristics = computed(() => {
             </CardHeader>
             <CardContent>
               <WeekCalendar
-                v-if="props.client.services?.length"
-                :events="props.assigned_hours_templates"
-                :formatCallback="formatCallback"
-                :eventClick="(start: any, end: any, day_of_week: any, id: any, extendedProps: any) => {
-                  modalShow = true
-                  const found = props.assigned_hours_templates?.find(t => t.id === extendedProps.original_id)
-                  templateModify = found ? JSON.parse(JSON.stringify(found)) : null
-                }"
-              >
-                <ModalCalendar
-                  :services="props.client.services?.map(s => ({ id: s.id, name: s.name }))"
-                  :show="modalShow"
-                  :parent-id="props.client.id"
-                  :hour-template="templateModify"
-                  @close="modalShow = false; templateModify = null;"
-                  @saved="reloadHourTemplates"
-                  @deleted="reloadHourTemplates"
-                />
-              </WeekCalendar>
+                v-if="calendarEvents.length"
+                mode="current-week"
+                :events="calendarEvents"
+                :eventClick="editCalendarTemplate"
+              />
               <div v-else class="text-center text-gray-500">
-                {{ $t('clients.no_services_assigned') }}
+                {{ $t(props.client.services?.length ? 'clients.no_schedules_this_week' : 'clients.no_services_assigned') }}
               </div>
+              <ModalCalendar
+                :services="props.client.services?.map(s => ({ id: s.id, name: s.name })) ?? []"
+                :show="modalShow"
+                :parent-id="props.client.id"
+                :hour-template="templateModify"
+                @close="modalShow = false; templateModify = null;"
+                @saved="reloadHourTemplates"
+                @deleted="reloadHourTemplates"
+              />
             </CardContent>
           </Card>
         </div>
@@ -305,7 +280,7 @@ const grouped_characteristics = computed(() => {
               <ListEmployeesAssigned
                 v-if="props.assigned_hours_templates.length"
                 :items="props.assigned_hours_templates"
-                @edit="(template) => { templateModify = JSON.parse(JSON.stringify(template)); modalShow = true }"
+                @edit="editTemplate"
               />
               <div v-else class="text-center text-gray-500">
                 {{ $t('clients.no_assigned_employees') }}

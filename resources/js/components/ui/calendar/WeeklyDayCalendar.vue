@@ -1,13 +1,13 @@
-<script setup>
-import { ref, computed } from 'vue'
+<script setup lang="ts">
+import { computed } from 'vue'
 
 const props = defineProps({
   modelValue: { type: Date, required: true },
 })
 
-const emit = defineEmits(['update:modelValue', 'change-week', 'select-day'])
+const emit = defineEmits<{ 'select-day': [day: Date] }>()
 
-const selected = ref(new Date(props.modelValue))
+const selected = computed(() => props.modelValue)
 
 const weekStart = computed(() => {
   const d = new Date(selected.value)
@@ -25,31 +25,17 @@ const weekDays = computed(() => {
   })
 })
 
-function prevWeek() {
-  const newDate = new Date(selected.value)
-  newDate.setDate(newDate.getDate() - 7)
-  selected.value = newDate
-  emit('change-week', newDate)
+function changeWeek(offset: number) {
+  const nextDay = new Date(selected.value)
+  nextDay.setDate(nextDay.getDate() + offset * 7)
+  emit('select-day', nextDay)
 }
 
-function nextWeek() {
-  const newDate = new Date(selected.value)
-  newDate.setDate(newDate.getDate() + 7)
-  selected.value = newDate
-  emit('change-week', newDate)
-}
-
-function selectDay(day) {
-  selected.value = day
-  emit('update:modelValue', day)
-  emit('select-day', day)
-}
-
-function formatDay(d) {
+function formatDay(d: Date) {
   return d.getDate()
 }
 
-function formatWeekday(d) {
+function formatWeekday(d: Date) {
   return ['Lu','Ma','Mi','Ju','Vi','Sa','Do'][d.getDay() === 0 ? 6 : d.getDay() - 1]
 }
 </script>
@@ -57,7 +43,7 @@ function formatWeekday(d) {
 <template>
   <div class="space-y-4">
     <div class="flex justify-between items-center">
-      <button @click="prevWeek">‹</button>
+      <button @click="changeWeek(-1)">‹</button>
 
       <div class="font-semibold">
         {{ selected.toLocaleDateString('es-ES', {
@@ -68,14 +54,14 @@ function formatWeekday(d) {
         Semana del {{ weekDays[0].getDate() }} al {{ weekDays[6].getDate() }}
       </div>
 
-      <button @click="nextWeek">›</button>
+      <button @click="changeWeek(1)">›</button>
     </div>
 
     <div class="flex justify-between space-x-1">
       <div
         v-for="day in weekDays"
         :key="day.toISOString()"
-        @click="selectDay(day)"
+        @click="emit('select-day', day)"
         class="rounded-md py-2 cursor-pointer text-center border flex flex-col items-center flex-1"
       >
         <div>{{ formatWeekday(day) }}</div>

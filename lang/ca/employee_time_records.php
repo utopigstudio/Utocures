@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'reopen_inactive' => 'No pots reobrir el fitxatge d’una empleada desactivada.',
     'only_today' => 'Només pots iniciar el registre horari de treballs assignats per a avui.',
     'client_summary' => 'Hores treballades per client',
     'client_summary_help' => 'Total del mes seleccionat en hores i minuts. Només inclou fitxatges finalitzats.',
@@ -25,6 +26,7 @@ return [
     'clock_saved' => 'Fitxatge registrat correctament.',
     'clock_state_changed' => 'El fitxatge ha canviat. Actualitza la pàgina abans de continuar.',
     'mode_open_record' => 'Finalitza el fitxatge obert abans de canviar la modalitat.',
+    'reopen_mode_mismatch' => 'No pots reobrir aquest fitxatge perquè l\'empleada ha canviat de modalitat.',
 
     'title' => 'Registres d\'hores',
     'list_view' => 'Vista llista',

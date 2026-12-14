@@ -108,7 +108,7 @@
                     "Si anotaràs dades com idioma, al·lèrgies o preferències, obre Característiques i prepara també les opcions.",
                     "Obre Empleats, crea la fitxa i selecciona-hi els serveis que pot realitzar; afegeix després la seva disponibilitat horària.",
                     "Obre Clients, crea la fitxa i selecciona els serveis que necessita.",
-                    "Des de la fitxa del client, a Assignació de tasques, prem Afegir horari i tria el servei i l’empleada."
+                    "Des de la fitxa del client, a Serveis programats, prem Afegir servei i tria el servei i l’empleada."
                 ],
                 "result": "Cada pas només pot triar el que ja existeix: sense servei no hi ha fitxa completa, i sense una fitxa amb servei i disponibilitat no hi ha horari a crear."
             }
@@ -313,7 +313,7 @@
                     "Si has de descriure persones amb dades concretes (idioma, al·lèrgies, preferències...), prem Característiques i prepara-les també; són opcionals.",
                     "Prem Empleades, crea les fitxes i després edita-les per afegir la disponibilitat horària.",
                     "Prem Clients, crea cada fitxa i selecciona els serveis que necessita.",
-                    "Obre la fitxa del client amb Visualitzar. Baixa a Assignació de tasques i prem Afegir horari per assignar dia, hores i empleada.",
+                    "Obre la fitxa del client amb Visualitzar. Baixa a Serveis programats i prem Afegir servei per assignar dia, hores i empleada.",
                     "Comprova les visites a la fitxa de l’empleada. A mesura que fitxi, podràs consultar el que ha treballat a Registres d’hores."
                 ],
                 "result": "La planificació queda preparada quan existeixen les visites. Crear només les fitxes no assigna feines."
@@ -351,7 +351,7 @@
             },
             {
                 "question": "Com elimino un servei?",
-                "answer": "La pantalla actual de Serveis ofereix crear i editar, però no mostra cap botó per eliminar el servei. Treure un servei d’una fitxa de client o empleada només el desassigna d’aquella persona; no elimina el servei del catàleg."
+                "answer": "Obre el servei a Editar i prem Eliminar. Si té horaris o visites vinculats, no es pot esborrar. Per retirar-lo només d’una fitxa, edita els serveis d’aquell client o empleada."
             }
         ],
         "related": ["clients", "employees", "characteristics", "schedules"],
@@ -406,7 +406,7 @@
             },
             {
                 "question": "Com influeixen les característiques en les treballadores que puc assignar a un servei?",
-                "answer": "No hi influeixen: avui no formen part del filtre d’assignació. El que decideix qui pot aparèixer com a opció és el servei assignat a l’empleada, que estigui activa, la seva disponibilitat horària i que no tingui una altra visita en aquelles hores."
+                "answer": "Les característiques no influeixen en la selecció. Es comproven el compte, la modalitat de fitxatge, el servei, la disponibilitat, les visites i les absències."
             },
             {
                 "question": "Per què una treballadora no apareix entre les opcions disponibles?",
@@ -459,7 +459,7 @@
         "href": "/clients",
         "steps": ["Prem Clients al menú lateral esquerre. Al mòbil, obre primer el menú amb el botó de dalt a l’esquerra."],
         "effects": [
-            "Eliminar un client el retira del llistat i desactiva l’accés. Revisa abans les visites i documents: eliminar la fitxa no substitueix la revisió d’aquestes feines.",
+            "Quan confirmes l’eliminació d’un client, se’n desactiva l’accés i es cancel·len les visites pendents sense fitxatges a partir d’avui. Es conserven l’historial i les visites amb fitxatges.",
             "Desar l’IBAN no fa cap càrrec al compte bancari."
         ],
         "questions": [
@@ -477,7 +477,7 @@
             },
             {
                 "question": "Com consulto els seus horaris i treballadores assignades?",
-                "answer": "Obre la fitxa amb Visualitzar i baixa a Assignació de tasques: allà veus el calendari amb els horaris i la treballadora assignada a cadascun."
+                "answer": "A Serveis programats veuràs les plantilles d’aquesta setmana. A Treballadores assignades pots consultar i editar també les futures, amb els dies, les hores, la periodicitat i les dates de vigència."
             },
             {
                 "question": "Puc exportar el llistat de clients a Excel?",
@@ -625,9 +625,9 @@
                 "steps": [
                     "Prem els tres punts de la fila del client i després Editar.",
                     "Baixa a Serveis i selecciona tots els que necessiti. Prem Desar canvis.",
-                    "Obre la fitxa amb Visualitzar i baixa a Assignació de tasques.",
-                    "Prem Afegir horari i crea el primer servei amb els dies, hores i treballadora.",
-                    "Repeteix Afegir horari per als altres serveis. Pots triar una altra treballadora a cada horari."
+                    "Obre la fitxa amb Visualitzar i baixa a Serveis programats.",
+                    "Prem Afegir servei i crea el primer servei amb els dies, hores i treballadora.",
+                    "Repeteix Afegir servei per als altres serveis. Pots triar una altra treballadora a cada horari."
                 ],
                 "result": "Els serveis queden a la mateixa fitxa. Cada visita conserva el servei i la treballadora; totes mostren l’adreça del client."
             }
@@ -669,13 +669,13 @@
             "Prem Empleades al menú lateral esquerre."
         ],
         "effects": [
-            "Desactivar una empleada impedeix que entri. No cancel·la les visites; has d’organitzar les substitucions per separat.",
+            "Una empleada desactivada no pot entrar ni rebre assignacions noves. Es conserven les visites ja generades i s’atura la creació automàtica de noves visites. Revisa els serveis assignats i organitza les substitucions.",
             "La data de fi del contracte pot generar avisos abans del venciment. No desactiva el compte ni cancel·la feines quan arriba aquell dia."
         ],
         "questions": [
             {
                 "question": "Una persona no apareix per a un servei.",
-                "answer": "Revisa que el seu compte estigui actiu, que tingui aquell servei assignat, que tingui prou disponibilitat per a tots els dies escollits i que no tingui una altra assignació solapada. La disponibilitat es configura a la seva pròpia guia."
+                "answer": "Revisa que el compte estigui actiu i que l’empleada fitxi per treball assignat. Comprova el servei i la disponibilitat. Busca visites solapades o absències en les dates triades."
             },
             {
                 "question": "Afegir disponibilitat significa que ja té feina?",
@@ -729,7 +729,7 @@
                     "Si necessites canviar dades personals, prem Editar a la part superior de la fitxa.",
                     "Canvia els camps necessaris i prem Desar canvis."
                 ],
-                "result": "Canviar dades o disponibilitat no canvia per si sol els horaris ja assignats."
+                "result": "Si el canvi afecta feines previstes, revisa l’avís abans de confirmar. Revisa les visites que mantinguis a Serveis assignats."
             },
             {
                 "title": "Eliminar un element del llistat",
@@ -757,7 +757,7 @@
                 "steps": [
                     "Obre la fitxa de l’empleat i prem Editar. A Modalitat de fitxatge, selecciona Personal administratiu · fitxatge lliure i desa.",
                     "La persona conserva el compte d’empleat. Aquesta modalitat no és el rol admin: els admins només gestionen la plataforma i no fitxen.",
-                    "El personal de serveis manté la modalitat per treball assignat. Les hores disponibles no restringeixen el fitxatge lliure ni generen hores assignades.",
+                    "Amb el fitxatge lliure es conserven les visites ja generades. Se suspenen les assignacions noves, la generació automàtica de visites i els avisos d’entrada a visites.",
                     "No canviïs la modalitat amb un fitxatge obert: primer cal finalitzar-lo. L’històric es conserva."
                 ],
                 "result": "El personal administratiu fitxa des del seu dashboard d’empleat sense necessitar treballs assignats."
@@ -779,12 +779,12 @@
         "effects": [
             "La disponibilitat només indica quan podria treballar la persona; no crea cap visita. Els horaris concrets es creen a part, des de la fitxa del client.",
             "Un horari que surt de la disponibilitat registrada no deixa triar aquella persona en programar un servei.",
-            "Canviar o reduir la disponibilitat no elimina ni avisa sobre els horaris que aquella persona ja tenia assignats fora del nou tram: revisa’ls a part."
+            "Si el canvi deixa visites fora de la disponibilitat, veuràs un avís abans de desar. Pots cancel·lar o confirmar el canvi i reorganitzar les visites."
         ],
         "questions": [
             {
                 "question": "Per a què serveix la disponibilitat setmanal?",
-                "answer": "Marca en quins dies i hores pot acceptar feina una empleada. Utocures només la mostra com a opció per a un horari si aquell horari cap dins d’un tram de la seva disponibilitat."
+                "answer": "La visita ha de cabre en un únic tram. Per exemple, per a una visita d’11:00 a 13:00 cal un tram que inclogui aquestes dues hores. Dos trams de 09:00 a 12:00 i de 12:00 a 15:00 es consideren independents."
             },
             {
                 "question": "Com indico jornades partides?",
@@ -800,15 +800,15 @@
             },
             {
                 "question": "Què passa si canvio la disponibilitat d’una treballadora?",
-                "answer": "Els horaris que ja tenia assignats no s’eliminen ni s’avisen automàticament encara que deixin d’encaixar amb la nova disponibilitat. Revisa les seves visites després de reduir un tram."
+                "answer": "Revisa l’avís si alguna assignació queda fora de l’horari nou. Si decideixes desar igualment, organitza els canvis necessaris des de Serveis assignats."
             },
             {
                 "question": "Com influeix la disponibilitat en les assignacions?",
-                "answer": "En crear o canviar un horari, només apareixen com a opció les empleades actives que tenen aquell servei i la disponibilitat de les quals cobreix completament les hores triades, sense solapar-se amb una altra visita."
+                "answer": "Cada dia del servei ha de tenir un tram que cobreixi tota la visita. L’hora final de cada tram ha de ser posterior a la inicial."
             },
             {
                 "question": "Per què una treballadora no apareix disponible per a un determinat servei?",
-                "answer": "Revisa, en aquest ordre: que tingui el servei seleccionat a la fitxa, que el seu compte estigui actiu, que la seva disponibilitat cobreixi aquell tram exacte, i que no tingui ja una altra visita en aquelles hores."
+                "answer": "Revisa que el compte estigui actiu i que l’empleada fitxi per treball assignat. Comprova el servei i la disponibilitat. Busca visites solapades o absències en les dates triades."
             }
         ],
         "related": ["employees", "schedules", "calendars"],
@@ -830,7 +830,7 @@
                     "A la finestra que s’obre, corregeix Hora d’inici o Hora de fi i prem Desar canvis.",
                     "Si necessites treure’l, prem Eliminar en aquesta mateixa finestra."
                 ],
-                "result": "Canviar o treure un tram no avisa sobre els horaris que ja en depenien: revisa’ls a Serveis assignats a la fitxa de l’empleada."
+                "result": "Si el canvi afecta feines programades, revisa l’avís i comprova les visites a Serveis assignats."
             }
         ]
     },
@@ -851,7 +851,7 @@
         "questions": [
             {
                 "question": "Quina diferència hi ha entre el calendari del client i el de l’empleada?",
-                "answer": "El del client (Assignació de tasques) és on programes els serveis: tries quin servei, en quin horari, amb quina recurrència i quina treballadora el farà. El de l’empleada (Serveis assignats) és una vista de consulta: mostra les visites que ja té assignades i permet obrir-les per revisar-les o canviar-les."
+                "answer": "A Serveis programats de la fitxa del client gestiones les plantilles. El calendari mostra les d’aquesta setmana i la llista inclou també les futures. A Serveis assignats de la fitxa de l’empleada consultes i modifiques les visites concretes, incloses les substitucions."
             },
             {
                 "question": "Per a què serveix el calendari de disponibilitat horària d’una empleada?",
@@ -859,19 +859,19 @@
             },
             {
                 "question": "Si assigno una treballadora a un servei des de la fitxa del client, he de repetir el pas a la seva fitxa?",
-                "answer": "No. Tan bon punt desis l’horari des de la fitxa del client, aquesta visita apareix automàticament al calendari Serveis assignats de la treballadora escollida."
+                "answer": "No. En desar la programació, les visites apareixen a Serveis assignats de la treballadora. Les visites repetides es preparen amb fins a 90 dies d’antelació."
             },
             {
                 "question": "Puc crear una visita directament des del calendari de disponibilitat d’una empleada?",
-                "answer": "No. Aquest calendari només defineix trams de disponibilitat. Els serveis es programen sempre des d’Assignació de tasques, a la fitxa del client."
+                "answer": "No. Aquest calendari només defineix trams de disponibilitat. Els serveis es programen sempre des d’Serveis programats, a la fitxa del client."
             },
             {
                 "question": "Vaig canviar la disponibilitat d’una treballadora, desapareixen les seves visites d’aquestes hores?",
-                "answer": "No automàticament. Reduir o canviar la disponibilitat no elimina ni avisa sobre els horaris ja assignats fora del nou tram; revisa Serveis assignats d’aquesta empleada després del canvi."
+                "answer": "No. Si apareixen incompatibilitats, revisa l’avís abans de desar. Després comprova les visites de l’empleada a Serveis assignats."
             },
             {
                 "question": "Des de quin calendari canvio el dia o l’hora d’una visita concreta?",
-                "answer": "Des de qualsevol dels dos on apareix: Assignació de tasques a la fitxa del client, o Serveis assignats a la fitxa de l’empleada. Tots dos obren la mateixa visita."
+                "answer": "Obre la fitxa de l’empleada i prem la visita a Serveis assignats. El calendari del client obre la plantilla que defineix la programació."
             }
         ],
         "related": ["schedules", "employee-availability", "clients", "employees"],
@@ -879,7 +879,7 @@
             {
                 "title": "Reconèixer cada calendari abans d’utilitzar-lo",
                 "steps": [
-                    "Obre la fitxa d’un client amb Visualitzar i baixa a Assignació de tasques: aquí programes quin servei, amb quina recurrència i quina treballadora.",
+                    "Obre la fitxa d’un client amb Visualitzar i baixa a Serveis programats: aquí programes quin servei, amb quina recurrència i quina treballadora.",
                     "Obre la fitxa d’una empleada amb Visualitzar i baixa a Serveis assignats: aquí consultes i ajustes les visites que ja té.",
                     "Edita aquesta mateixa fitxa d’empleada i baixa a Disponibilitat horària: aquí defineixes els trams en què pot treballar, no visites concretes."
                 ],
@@ -899,9 +899,9 @@
         ],
         "effects": [
             "Les visites repetides es preparen amb fins a 90 dies d’antelació i es van ampliant cada dia. Si no veus una data molt llunyana, pot ser que encara no s’hagi preparat.",
-            "Canviar un horari repetit que ja va començar pot refer les visites des d’avui i substituir canvis que vas fer en dies concrets. Revisa les properes visites després de desar.",
+            "Quan edites la sèrie es respecten els canvis individuals, com ara una substitució o un canvi d’hora. Per ajustar una visita concreta, obre Serveis assignats a la fitxa de l’empleada.",
             "Avançar la data final pot treure visites posteriors a aquella data. L’eina impedeix canvis que afectin visites amb fitxatges.",
-            "Una empleada amb vacances o una baixa registrada en aquelles dates pot continuar apareixent a la llista de selecció, marcada amb un avís d’absència: revisa aquest avís abans de confirmar."
+            "Una absència impedeix assignar o modificar una visita puntual a les hores afectades. En una sèrie setmanal o quinzenal veuràs un avís i podràs desar la programació. Organitza les substitucions d’aquells dies."
         ],
         "questions": [
             {
@@ -930,15 +930,15 @@
             },
             {
                 "question": "Què faig si un horari quinzenal no apareix en els dies esperats?",
-                "answer": "La quinzena es compta des de la data d’inici de l’horari (la setmana d’aquesta data és la primera «setmana bona»). Si una visita no apareix, comprova aquesta data d’inici, que el dia de la setmana estigui marcat a Recurrència i que no sigui anterior a l’inici."
+                "answer": "La setmana d’inici marca el cicle de dues setmanes. En canviar només l’hora d’una sèrie en curs es conserva el cicle original. Comprova els dies marcats i el període de vigència."
             },
             {
                 "question": "Com decideix Utocures quines treballadores són compatibles?",
-                "answer": "Només apareixen com a opció les empleades actives que tenen el servei seleccionat a la fitxa, la disponibilitat de les quals cobreix les hores triades i que no tenen una altra visita en aquell mateix horari. Les característiques no formen part d’aquest càlcul."
+                "answer": "Cal tenir el compte actiu, fitxatge per treball assignat, el servei seleccionat i disponibilitat completa sense altres visites solapades. Per a una sola visita també es comproven les absències. Les característiques no hi intervenen."
             },
             {
                 "question": "Per què no apareix una treballadora que vull assignar?",
-                "answer": "Revisa en aquest ordre: que tingui el servei, que el seu compte estigui actiu, que la seva disponibilitat cobreixi exactament aquelles hores i que no tingui una altra visita solapada. Si té vacances o baixa aquelles dates, continuarà apareixent però amb un avís: revisa-ho abans de confirmar."
+                "answer": "Comprova que el compte estigui actiu, que fitxi per treball assignat i que tingui el servei i la disponibilitat necessaris. Revisa els solapaments i les absències. Una absència impedeix l’assignació puntual i genera un avís en programar una sèrie."
             },
             {
                 "question": "Puc canviar una assignació només per a un dia concret?",
@@ -950,7 +950,7 @@
             },
             {
                 "question": "Si diverses treballadores fan hores diferents en el mateix servei i client, com ho programo?",
-                "answer": "Cada treballadora necessita el seu propi horari: crea un Afegir horari diferent per a cadascuna, amb les seves pròpies hores i dies, tots amb el mateix client i servei. Un únic horari només admet una treballadora."
+                "answer": "Prem Afegir servei una vegada per cada treballadora. Tria el mateix servei i concreta els dies i les hores de cadascuna."
             },
             {
                 "question": "Com assigno quatre treballadores al mateix servei de 09:00 a 17:00?",
@@ -964,13 +964,13 @@
                 "steps": [
                     "Prem Clients al menú lateral.",
                     "A la fila del client, prem els tres punts i després Visualitzar.",
-                    "Baixa a Assignació de tasques i prem Afegir horari, a la dreta del títol.",
+                    "Baixa a Serveis programats i prem Afegir servei, a la dreta del títol.",
                     "A la finestra que s’obre, prem Servei i tria la feina que necessita el client.",
                     "Emplena Hora d’inici i Hora de fi. Per exemple, 09:00 i 11:00.",
                     "Prem Recurrència. Tria Una sola vegada si serà un únic dia, Setmanal si es repeteix cada setmana, o l’opció quinzenal si es repeteix cada dues setmanes.",
-                    "Si has triat Una sola vegada, indica la Data. Si es repeteix, marca els dies de la setmana i indica des de quina data comença. Afegeix data final si saps quan acaba.",
-                    "Baixa a Selecciona treballadora per realitzar aquest servei. Prem la persona que farà la feina. Si no apareix ningú, revisa servei, hores i disponibilitat; si apareix amb un avís d’absència, revisa-ho abans de confirmar.",
-                    "Revisa les dades i prem Crear, a baix a la dreta.",
+                    "Si has triat Una sola vegada, indica la data. Per a una sèrie, tria els dies de la setmana i revisa que el període inclogui almenys una visita.",
+                    "Tria una treballadora disponible. Si apareix un avís d’absència en una sèrie, revisa quines visites necessiten substitució.",
+                    "Revisa les dades i prem Desar servei.",
                     "Prem Empleades al menú lateral, obre la fitxa de la persona amb Visualitzar i revisa les properes visites a Serveis assignats."
                 ],
                 "result": "L’empleada veurà les visites a l’agenda. Crear l’horari no inicia cap fitxatge."
@@ -989,8 +989,8 @@
             {
                 "title": "Canviar o acabar un horari que es repeteix",
                 "steps": [
-                    "Prem Clients, obre la fitxa del client amb Visualitzar i baixa a Assignació de tasques.",
-                    "Prem l’horari al calendari del client.",
+                    "Prem Clients, obre la fitxa del client amb Visualitzar i baixa a Serveis programats.",
+                    "Prem l’horari d’aquesta setmana al calendari o busca la plantilla a Treballadores assignades i prem Editar.",
                     "Canvia les hores o dies que correspongui. Per indicar quan acaba, emplena la data de finalització.",
                     "Prem Desar canvis.",
                     "Revisa les properes visites a la fitxa de l’empleada, especialment si n’havies canviat alguna per separat.",
@@ -1014,7 +1014,7 @@
         ],
         "effects": [
             "No es poden desar dos períodes que coincideixin en el temps per a la mateixa persona. Revisa les dates si apareix aquest error.",
-            "Registrar el període no cancel·la ni reassigna les visites d’aquells dies per si sol: si tornes a seleccionar aquella persona en un horari d’aquelles dates, la llista de treballadores ho permet igualment, però mostra un avís d’absència."
+            "Registrar una absència manté les visites existents. Revisa les substitucions necessàries. A les hores afectades, una absència bloqueja una assignació puntual nova o un canvi individual i genera un avís en programar una sèrie."
         ],
         "questions": [
             {
@@ -2269,7 +2269,7 @@
             },
             {
                 "question": "Una treballadora no apareix per poder-la assignar.",
-                "answer": "Comprova en aquest ordre: que tingui el servei seleccionat, que el seu compte estigui actiu, que la seva disponibilitat cobreixi exactament aquelles hores i que no tingui una altra visita en aquell horari. Les característiques no influeixen en aquesta llista.",
+                "answer": "Revisa que el compte estigui actiu i que l’empleada fitxi per treball assignat. Comprova el servei i la disponibilitat. Busca visites solapades o absències en les dates triades.",
                 "guide": "schedules"
             },
             {
@@ -2284,7 +2284,7 @@
             },
             {
                 "question": "La recurrència quinzenal no apareix en els dies correctes.",
-                "answer": "La quinzena es compta des de la data d’inici de l’horari. Revisa aquesta data, que el dia de la setmana estigui marcat i que la visita esperada no sigui anterior a l’inici.",
+                "answer": "Comprova el dia de la setmana i les dates de vigència. La sèrie es repeteix cada dues setmanes i conserva el cicle en canviar només l’hora.",
                 "guide": "schedules"
             },
             {
@@ -2329,7 +2329,7 @@
             },
             {
                 "question": "Com sé si el problema és a la disponibilitat, el servei o l’assignació?",
-                "answer": "Revisa sempre en aquest ordre: 1) que l’empleada tingui el servei seleccionat a la fitxa, 2) que el seu compte estigui actiu, 3) que la seva disponibilitat cobreixi exactament aquelles hores, 4) que no tingui una altra visita solapada. El primer punt que falli és la causa.",
+                "answer": "Revisa que el compte estigui actiu i que l’empleada fitxi per treball assignat. Comprova el servei i la disponibilitat. Busca visites solapades o absències en les dates triades.",
                 "guide": "employee-availability"
             }
         ],

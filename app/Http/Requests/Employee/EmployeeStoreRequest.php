@@ -16,6 +16,7 @@ class EmployeeStoreRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'schedule_confirmation' => $this->route('employee') ? ['sometimes', 'string', 'size:64'] : ['missing'],
             'time_record_mode' => ['sometimes', 'required', Rule::in(['work', 'free'])],
             'name' => ['required', 'string', 'max:255'],
             'nif' => ['required', 'string', 'max:10', Rule::unique('employees', 'nif')->ignore($this->employee)],

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { VisuallyHidden } from 'reka-ui';
 import { Form } from '@inertiajs/vue3';
+import ScheduleImpactConfirmation from '@/components/blocks/ScheduleImpactConfirmation.vue';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
@@ -29,7 +30,7 @@ const emit = defineEmits(['close','deleted']);
           preserveScroll: true
         }"
         class="space-y-8"
-        v-slot="{ processing, reset, clearErrors }"
+        v-slot="{ processing, reset, clearErrors, errors, submit }"
         @success="() => { emit('deleted') }"
       >
         <DialogHeader class="flex flex-col justify-center items-center space-y-3">
@@ -45,6 +46,16 @@ const emit = defineEmits(['close','deleted']);
             <p class="text-blue-gray-500 text-base leading-6 font-normal">{{ props.description ?? $t('layout.delete_description') }}</p>
           </DialogDescription>
         </DialogHeader>
+
+        <ScheduleImpactConfirmation
+          :errors="errors"
+          :processing="processing"
+          @confirm="submit"
+          @cancel="() => { clearErrors(); emit('close') }"
+        />
+        <p v-if="!errors.schedule_warning && Object.keys(errors).length" role="alert" class="text-center text-sm text-red-600">
+          {{ Object.values(errors)[0] }}
+        </p>
 
         <DialogFooter class="gap-6">
           <DialogClose as-child>

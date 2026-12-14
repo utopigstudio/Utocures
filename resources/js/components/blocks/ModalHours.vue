@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import HelpButton from '@/components/help/HelpButton.vue';
+import ScheduleImpactConfirmation from '@/components/blocks/ScheduleImpactConfirmation.vue';
 import { ref, watch, computed } from 'vue'
 import { VisuallyHidden } from 'reka-ui';
 import { Button, ButtonDelete } from '@/components/ui/button'
@@ -43,7 +44,7 @@ watch(() => props.hour, (newVal) => {
           preserveScroll: true
         }"
         class="space-y-8"
-        v-slot="{ errors, processing, reset, clearErrors }"
+        v-slot="{ errors, processing, reset, clearErrors, submit }"
         @success="() => { emit('saved'); emit('close'); }"
       >
         <DialogHeader>
@@ -63,7 +64,7 @@ watch(() => props.hour, (newVal) => {
             :label="$t('clients.time_start')"
             :model-value="timeStart"
             @update:modelValue="val => timeStart = val"
-            :error="errors.time_start?.[0]"
+            :error="errors.time_start"
             required
           />
           <Timepicker
@@ -72,14 +73,21 @@ watch(() => props.hour, (newVal) => {
             :label="$t('clients.time_end')"
             :model-value="timeEnd"
             @update:modelValue="val => timeEnd = val"
-            :error="errors.time_end?.[0]"
+            :error="errors.time_end"
             required
           />
         </div>
 
+        <ScheduleImpactConfirmation
+          :errors="errors"
+          :processing="processing"
+          @confirm="submit"
+          @cancel="clearErrors('schedule_warning', 'schedule_token')"
+        />
+
         <DialogFooter class="mt-4 flex gap-2">
           <DialogClose asChild>
-            <Button variant="outline" @click="
+            <Button type="button" variant="outline" @click="
               () => {
                 emit('close');
                 clearErrors();

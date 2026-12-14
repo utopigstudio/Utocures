@@ -4,6 +4,7 @@ import { ref } from 'vue';
 import { AppLayout, LayoutBasic } from '@/layouts';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Form, Link } from '@inertiajs/vue3'
+import ScheduleImpactConfirmation from '@/components/blocks/ScheduleImpactConfirmation.vue'
 import { InputText, Select, InputCheckbox, InputCheckboxGroup, Datepicker } from '@/components/ui/input'
 import { Button } from '@/components/ui/button';
 import { UserRound, Phone, FileText, BadgeCheck, Star, Save, X } from 'lucide-vue-next'
@@ -36,7 +37,8 @@ const billingRecipient = ref<BillingRecipient>(props.client?.billing_recipient ?
 <template>
   <AppLayout>
     <LayoutBasic :breadcrumbs="breadcrumbItems">
-      <Form :method="props.client ? 'put' : 'post'" :action="props.client ? route('clients.update', props.client.id) : route('clients.store')" class="space-y-6" v-slot="{ errors, processing }">
+      <Form :method="props.client ? 'put' : 'post'" :action="props.client ? route('clients.update', props.client.id) : route('clients.store')" class="space-y-6" v-slot="{ errors, processing, submit, clearErrors }">
+        <ScheduleImpactConfirmation :errors="errors" :processing="processing" @confirm="submit" @cancel="clearErrors('schedule_warning', 'schedule_token')" />
         <Card>
           <CardContent class="md:flex md:items-center md:justify-between">
             <div class="min-w-0 flex-1">

@@ -9,6 +9,7 @@ import { Form, Link } from '@inertiajs/vue3'
 import { InputText, InputNumber, Select, InputCheckboxGroup, InputCheckbox, Datepicker } from '@/components/ui/input'
 import { Button } from '@/components/ui/button';
 import { ModalHours } from '@/components/blocks';
+import ScheduleImpactConfirmation from '@/components/blocks/ScheduleImpactConfirmation.vue';
 import { WeekCalendar } from '@/components/ui/calendar'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useInitials } from '@/composables/useInitials';
@@ -103,8 +104,14 @@ function onDragLeave(e: DragEvent) {
         method="POST"
         :action="props.employee ? route('employees.update', props.employee.id) : route('employees.store')"
         class="space-y-6"
-        v-slot="{ errors, processing }"
+        v-slot="{ errors, processing, submit, clearErrors }"
       >
+        <ScheduleImpactConfirmation
+          :errors="errors"
+          :processing="processing"
+          @confirm="submit"
+          @cancel="clearErrors('schedule_warning', 'schedule_token')"
+        />
         <Card>
           <CardContent class="md:flex md:items-center md:justify-between">
             <div class="min-w-0 flex">
@@ -120,7 +127,7 @@ function onDragLeave(e: DragEvent) {
             </div>
             <div :class="`${props.employee ? 'mt-4 md:mt-0' : ''} flex md:ml-4 gap-6`">
               <Link :href="props.employee ? route('employees.show', props.employee.id) : route('employees.index')">
-                <Button variant="outline" class="flex items-center gap-2 text-blue-gray-600 border-2">
+                <Button type="button" variant="outline" class="flex items-center gap-2 text-blue-gray-600 border-2">
                   <X class="size-4" strokeWidth="3" /> {{ $t('layout.cancel') }}
                 </Button>
               </Link>
@@ -472,7 +479,7 @@ function onDragLeave(e: DragEvent) {
           <CardContent class="md:flex md:items-center md:justify-end w-full">
             <div :class="`${props.employee ? 'mt-4 md:mt-0' : ''} flex md:ml-4 gap-6`">
               <Link :href="props.employee ? route('employees.show', props.employee.id) : route('employees.index')">
-                <Button variant="outline" class="flex items-center gap-2 text-blue-gray-600 border-2">
+                <Button type="button" variant="outline" class="flex items-center gap-2 text-blue-gray-600 border-2">
                   <X class="size-4" strokeWidth="3" /> {{ $t('layout.cancel') }}
                 </Button>
               </Link>

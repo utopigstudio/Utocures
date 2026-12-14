@@ -217,6 +217,7 @@ function resetForm() {
           <div class="ml-auto flex gap-6">
             <DialogClose as-child>
               <Button
+                type="button"
                 class="text-blue-gray-600 border-blue-gray-500 border-2 has-[>svg]:px-6"
                 variant="outline"
                 @click="() => { emit('close'); resetForm(); clearErrors(); reset(); }"
@@ -226,7 +227,7 @@ function resetForm() {
               </Button>
             </DialogClose>
 
-            <Button v-if="!isLocked" type="submit" :disabled="processing" :aria-busy="processing" class="has-[>svg]:px-6">
+            <Button v-if="!isLocked" type="submit" :disabled="processing || !selectedEmployeeId" :aria-busy="processing" class="has-[>svg]:px-6">
               <LoaderCircle v-if="processing" aria-hidden="true" class="size-4 animate-spin text-white" />
               <Save v-else aria-hidden="true" class="size-4 text-white" />
               <span role="status">{{ processing ? t('layout.saving') : t('clients.save_changes') }}</span>

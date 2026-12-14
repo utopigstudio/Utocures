@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\SetupCheck;
+use App\Models\AdminNotification;
 use App\Models\AssignedHour;
 use App\Models\AssignedHoursTemplate;
 use App\Models\Client;
@@ -18,9 +19,9 @@ beforeEach(function () {
     $this->travelTo(now()->setDate(2026, 10, 21)->setTime(9, 0));
 });
 
-function clockEmployee(string $mode = 'free'): Employee
+function clockEmployee(string $mode = 'free', string $email = 'employee@test.es'): Employee
 {
-    $user = User::factory()->create(['email' => 'employee@test.es', 'role' => UserRole::EMPLOYEE]);
+    $user = User::factory()->create(['email' => $email, 'role' => UserRole::EMPLOYEE]);
 
     return Employee::create(Employee::factory()->raw([
         'user_id' => $user->id, 'gender_id' => 1, 'country_id' => 'es', 'time_record_mode' => $mode,
@@ -383,4 +384,125 @@ test('admin corrections cannot reopen a second session or set an exit before ent
     $this->put(route('employee-time-records.update', $closed), $payload)->assertSessionHasErrors('time_out');
     $this->put(route('employee-time-records.update', $closed), [...$payload, 'date_out' => '2026-10-21', 'time_out' => '06:00'])->assertSessionHasErrors('time_out');
     expect($closed->fresh()->registered_hours)->toBe('60');
+});
+
+test('admin corrections cannot reopen assigned work while another visit is in progress', function () {
+    $employee = clockEmployee('work');
+    $previous = scheduledClockWork($employee, '2026-10-20');
+    $current = scheduledClockWork($employee, '2026-10-21');
+    $closed = $employee->timeRecords()->create([
+        'assigned_hour_id' => $previous->id, 'date_in' => '2026-10-20', 'time_in' => '09:00:00',
+        'date_out' => '2026-10-20', 'time_out' => '11:00:00',
+    ]);
+    $employee->timeRecords()->create(['assigned_hour_id' => $current->id, 'date_in' => '2026-10-21', 'time_in' => '09:00:00']);
+    $this->actingAs(User::factory()->create(['role' => UserRole::ADMIN]));
+
+    $this->put(route('employee-time-records.update', $closed), [
+        'date_in' => '2026-10-20', 'time_in' => '09:00', 'date_out' => null, 'time_out' => null, 'modification_reason' => 'Review',
+    ])->assertSessionHasErrors(['time_out' => __('employee_time_records.active_record_warning')]);
+
+    $this->assertDatabaseHas('employee_time_records', ['id' => $closed->id, 'time_out' => '11:00:00']);
+    $this->assertDatabaseMissing('audits', ['auditable_id' => $closed->id, 'event' => 'updated']);
+});
+
+test('admin corrections cannot reopen a record from another clock mode', function (string $mode) {
+    $employee = clockEmployee($mode);
+    $closed = $employee->timeRecords()->create([
+        'assigned_hour_id' => $mode === 'free' ? scheduledClockWork($employee, '2026-10-20')->id : null,
+        'date_in' => '2026-10-20', 'time_in' => '09:00:00', 'date_out' => '2026-10-20', 'time_out' => '11:00:00',
+    ]);
+    $this->actingAs(User::factory()->create(['role' => UserRole::ADMIN]));
+
+    $this->put(route('employee-time-records.update', $closed), [
+        'date_in' => '2026-10-20', 'time_in' => '09:00', 'modification_reason' => 'Review',
+    ])->assertSessionHasErrors(['time_out' => __('employee_time_records.reopen_mode_mismatch')]);
+
+    $this->assertDatabaseHas('employee_time_records', ['id' => $closed->id, 'time_out' => '11:00:00']);
+})->with(['now free' => 'free', 'now assigned' => 'work']);
+
+test('only the employee can close an assigned visit reopened by an admin', function () {
+    $employee = clockEmployee('work');
+    $work = scheduledClockWork($employee, '2026-10-20');
+    $record = $employee->timeRecords()->create([
+        'assigned_hour_id' => $work->id, 'date_in' => '2026-10-20', 'time_in' => '09:00:00',
+        'date_out' => '2026-10-20', 'time_out' => '11:00:00',
+    ]);
+    $this->actingAs(User::factory()->create(['role' => UserRole::ADMIN]));
+    $payload = ['date_in' => '2026-10-20', 'time_in' => '09:00', 'modification_reason' => 'Review'];
+
+    $this->put(route('employee-time-records.update', $record), $payload)->assertSessionHasNoErrors();
+    $this->put(route('employee-time-records.update', $record), [...$payload, 'date_out' => '2026-10-20', 'time_out' => '11:30'])
+        ->assertSessionHasErrors(['time_out' => __('employee_time_records.employee_must_close_record')]);
+    $this->assertDatabaseHas('employee_time_records', ['id' => $record->id, 'time_out' => null]);
+
+    $this->actingAs($employee->user)->post(route('employee.time-record.store', $work))->assertSessionHasNoErrors();
+    $this->assertDatabaseHas('employee_time_records', ['id' => $record->id, 'time_out' => '09:00:00']);
+});
+
+test('a reopened free session accepts a new exit location', function () {
+    $employee = clockEmployee();
+    $record = $employee->timeRecords()->create([
+        'date_in' => '2026-10-21', 'time_in' => '07:00:00', 'date_out' => '2026-10-21', 'time_out' => '08:00:00',
+    ]);
+    $record->locations()->create([
+        'event_type' => 'out', 'latitude' => 42, 'longitude' => 1, 'accuracy_meters' => 30, 'position_captured_at' => '2026-10-21 08:00:00',
+    ]);
+    $this->actingAs(User::factory()->create(['role' => UserRole::ADMIN]))->put(route('employee-time-records.update', $record), [
+        'date_in' => '2026-10-21', 'time_in' => '07:00', 'modification_reason' => 'Review',
+    ])->assertSessionHasNoErrors();
+
+    $this->actingAs($employee->user)->post(route('employee.clock.store'), [
+        'action' => 'out', 'time_record_id' => $record->id, 'location' => ['latitude' => 41, 'longitude' => 2],
+    ])->assertSessionHasNoErrors();
+
+    $this->assertDatabaseHas('employee_time_records', ['id' => $record->id, 'time_out' => '09:00:00']);
+    $this->assertDatabaseHas('employee_time_record_locations', [
+        'employee_time_record_id' => $record->id, 'latitude' => 41, 'longitude' => 2, 'accuracy_meters' => null, 'position_captured_at' => null,
+    ]);
+});
+
+test('missed clock alerts skip administrative employees and deleted clients', function () {
+    scheduledClockWork(clockEmployee(), '2026-10-21');
+    $work = scheduledClockWork(clockEmployee('work', 'assigned@test.es'), '2026-10-21');
+    $work->client->delete();
+    $this->travel(10)->minutes();
+
+    $this->artisan('notifications:check-missed-clock-ins')->assertSuccessful();
+
+    $this->assertDatabaseCount('admin_notifications', 0);
+});
+
+test('missed clock alerts cover late shifts after midnight and respect absences and grace time', function () {
+    $employee = clockEmployee('work');
+    $employee->statusPeriods()->create(['type' => 'absence', 'start_at' => '2026-10-20 23:05', 'end_at' => '2026-10-20 23:45']);
+    scheduledClockWork($employee, '2026-10-20')->update(['time_start' => '23:10', 'time_end' => '23:30']);
+    $late = scheduledClockWork($employee, '2026-10-20');
+    $late->update(['time_start' => '23:45', 'time_end' => '23:55']);
+    scheduledClockWork($employee, '2026-10-21')->update(['time_start' => '00:05', 'time_end' => '00:20']);
+    $this->travelTo(now()->setTime(0, 10));
+
+    $this->artisan('notifications:check-missed-clock-ins')->assertSuccessful();
+
+    $this->assertDatabaseCount('admin_notifications', 1);
+    $this->assertDatabaseHas('admin_notifications', ['notifiable_id' => $late->id]);
+});
+
+test('missed clock alerts follow changes of worker and start time without duplicates', function () {
+    $work = scheduledClockWork(clockEmployee('work'), '2026-10-21');
+    $substitute = clockEmployee('work', 'substitute@test.es');
+    $this->travel(10)->minutes();
+    $this->artisan('notifications:check-missed-clock-ins')->assertSuccessful();
+    AdminNotification::sole()->markAsRead();
+
+    $work->update(['employee_id' => $substitute->id]);
+    $this->artisan('notifications:check-missed-clock-ins')->assertSuccessful();
+    expect(AdminNotification::pending()->sole()->data['employee_id'])->toBe($substitute->id);
+
+    $work->update(['time_start' => '10:00']);
+    $this->travel(1)->hour();
+    $this->artisan('notifications:check-missed-clock-ins')->assertSuccessful();
+    $this->artisan('notifications:check-missed-clock-ins')->assertSuccessful();
+
+    $this->assertDatabaseCount('admin_notifications', 3);
+    $this->assertDatabaseHas('admin_notifications', ['notifiable_id' => $work->id, 'data->scheduled_start' => now()->setTime(10, 0)->toIso8601String()]);
 });

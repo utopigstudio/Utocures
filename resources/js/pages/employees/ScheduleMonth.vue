@@ -122,7 +122,7 @@ function handleSelectDay(day: Date) {
     <div class="container mx-auto space-y-4 px-4 pb-6 sm:space-y-6">
       <div class="grid w-full grid-cols-2 rounded-xl border border-gray-200 bg-white p-1 shadow-sm sm:inline-flex sm:w-auto">
         <Link
-          :href="route('employee.schedule', { filter_date: props.selected_date })"
+          :href="route('employee.schedule', { filter_date: selectedDayKey })"
           class="rounded-lg px-3 py-2 text-center text-sm font-medium text-gray-600 transition hover:bg-gray-100 hover:text-gray-900 sm:px-4"
         >
           {{ t('employees.schedule_week') }}

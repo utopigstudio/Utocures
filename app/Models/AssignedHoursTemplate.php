@@ -31,8 +31,11 @@ class AssignedHoursTemplate extends Model implements AuditableContract
 
     protected $appends = ['days_names'];
 
+    protected $hidden = ['occurrence_exceptions'];
+
     protected $casts = [
         'days_of_week' => 'array',
+        'occurrence_exceptions' => 'array',
         'time_start' => 'date:H:i',
         'time_end' => 'date:H:i',
         'date_start' => 'date:d/m/Y',
@@ -70,7 +73,7 @@ class AssignedHoursTemplate extends Model implements AuditableContract
      */
     public function employee(): BelongsTo
     {
-        return $this->belongsTo(Employee::class);
+        return $this->belongsTo(Employee::class)->withTrashed();
     }
 
     /**
@@ -126,9 +129,10 @@ class AssignedHoursTemplate extends Model implements AuditableContract
         }
 
         $exists = AssignedHour::query()
+            ->whereHas('client', fn ($query) => $query->withoutTrashed())
             ->where('employee_id', $this->employee_id)
             ->where('date', $this->date->format('Y-m-d'))
-            ->where('time_start', '<', $this->time_end->format('H:i:s'))
+            ->where('time_start', '<', $this->time_end->format('H:i'))
             ->where('time_end', '>', $this->time_start->format('H:i:s'))
             ->exists();
 
@@ -142,9 +146,9 @@ class AssignedHoursTemplate extends Model implements AuditableContract
             'employee_id' => $this->employee_id,
             'service_id' => $this->service_id,
             'assigned_hours_template_id' => $this->id,
-            'date' => $this->date,
-            'time_start' => $this->time_start,
-            'time_end' => $this->time_end,
+            'date' => $this->date->toDateString(),
+            'time_start' => $this->time_start->format('H:i'),
+            'time_end' => $this->time_end->format('H:i'),
         ];
 
         $this->assignedHours()->create($assignedHour);
@@ -171,7 +175,9 @@ class AssignedHoursTemplate extends Model implements AuditableContract
                 $start = $generatedUntil->addDay();
             }
         } else {
-            $lastAssignedDate = $this->assignedHours()->max('date');
+            $lastAssignedDate = $this->assignedHours()
+                ->whereNotIn('id', $this->occurrence_exceptions['hour_ids'] ?? [])
+                ->max('date');
             if ($lastAssignedDate) {
                 $legacyStart = CarbonImmutable::parse($lastAssignedDate)->addDay();
                 if ($legacyStart->greaterThan($start)) {
@@ -189,14 +195,16 @@ class AssignedHoursTemplate extends Model implements AuditableContract
         }
 
         $occupiedDates = AssignedHour::query()
+            ->whereHas('client', fn ($query) => $query->withoutTrashed())
             ->where('employee_id', $this->employee_id)
             ->whereBetween('date', [$start->toDateString(), $end->toDateString()])
-            ->where('time_start', '<', $this->time_end->format('H:i:s'))
+            ->where('time_start', '<', $this->time_end->format('H:i'))
             ->where('time_end', '>', $this->time_start->format('H:i:s'))
             ->pluck('date')
             ->map(fn ($date) => Carbon::parse($date)->toDateString())
             ->flip();
 
+        $excludedDates = array_flip($this->occurrence_exceptions['dates'] ?? []);
         $assignedHours = app(RecurrenceCalculator::class)
             ->dates(
                 recurrency: (int) $this->recurrency,
@@ -205,7 +213,7 @@ class AssignedHoursTemplate extends Model implements AuditableContract
                 rangeEnd: $end,
                 anchorDate: $anchor,
             )
-            ->reject(fn (CarbonImmutable $date) => $occupiedDates->has($date->toDateString()))
+            ->reject(fn (CarbonImmutable $date) => isset($excludedDates[$date->toDateString()]) || $occupiedDates->has($date->toDateString()))
             ->map(fn (CarbonImmutable $date) => [
                 'id' => Str::uuid(),
                 'client_id' => $this->client_id,

@@ -112,7 +112,7 @@ const formatCallback = (events: any[]) => {
 
     return {
       id: hour.id,
-      title: hour.service.name + '<br>' + hour.client.name,
+      title: [hour.service?.name, hour.client?.name].filter(Boolean).join('\n'),
       start: `${toISO(hour.date)}T${hour.time_start}`,
       end: `${toISO(hour.date)}T${hour.time_end}`,
       backgroundColor: 'var(--color-success-100)',

@@ -1,6 +1,9 @@
 <?php
 
 return [
+    'schedule_absent' => 'La treballadora té una absència registrada en aquest horari.',
+    'schedule_no_dates' => 'Cap visita coincideix amb els dies i les dates seleccionats.',
+    'service_in_use' => 'No es pot eliminar un servei vinculat a una fitxa, una programació o una visita.',
     'unavailable_employees' => 'No disponibles per a aquest horari',
     'employee_outside_requested_hours' => 'Fora de la seva disponibilitat habitual: {days}, de {start} a {end}.',
     'employee_schedule_conflict' => 'Coincideix amb {service} · {client}, el {date} de {start} a {end}.',
@@ -142,5 +145,15 @@ return [
     'access_already_exists' => 'Aquest client ja té un compte associat.',
     'access_inactive' => 'Has d\'activar l\'accés abans d\'enviar correus d\'accés.',
     'invitation_already_accepted' => 'Aquest client ja ha completat l\'activació del seu accés.',
-    'assigned_schedule_help' => 'Fes servir aquest calendari per consultar i gestionar els serveis assignats a la treballadora. Obre un servei per modificar la data, l\'horari o la treballadora assignada.',
+    'assigned_schedule_help' => 'El calendari mostra les plantilles d’aquesta setmana. A Treballadores assignades pots editar totes les plantilles, incloses les futures. Per consultar o canviar una visita concreta, obre la fitxa de la treballadora.',
+    'no_schedules_this_week' => 'Cap plantilla correspon a aquesta setmana.',
+    'inactive_employee' => 'Treballadora inactiva',
+    'future_schedule' => 'Pròximament',
+    'no_start_date' => 'Sense data d’inici',
+    'no_end_date' => 'Sense data de fi',
+    'employee_options_error' => 'No s’ha pogut consultar la disponibilitat. Torna-ho a provar.',
+    'delete_schedule_warning' => 'Si elimines el client, se’n desactivarà l’accés i es cancel·laran les visites pendents sense fitxatges a partir d’avui. Es conservaran l’historial i les visites amb fitxatges. Vols continuar?',
+    'delete_template_warning' => 'Es cancel·laran les visites pendents de la sèrie a partir d’avui. Les visites modificades a mà es conservaran com a feines puntuals. Vols continuar?',
+    'missing_schedule_service' => 'Aquest client ja no té serveis assignats. Pots eliminar la programació o tornar a assignar el servei a la seva fitxa per editar-la.',
+    'edit_series_help' => 'Els canvis s’aplicaran a la sèrie i es respectaran els ajustos individuals. Per canviar una sola visita, obre la fitxa de la treballadora.',
 ];

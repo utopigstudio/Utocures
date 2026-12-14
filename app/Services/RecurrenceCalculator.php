@@ -10,6 +10,24 @@ use InvalidArgumentException;
 
 class RecurrenceCalculator
 {
+    /** @return list<string> */
+    public function currentWeekDates(AssignedHoursTemplate $template): array
+    {
+        $monday = CarbonImmutable::today()->startOfWeek(CarbonInterface::MONDAY);
+        $sunday = $monday->addDays(6);
+        if ((int) $template->recurrency === 0) {
+            return $template->date?->betweenIncluded($monday, $sunday) ? [$template->date->toDateString()] : [];
+        }
+
+        return $this->dates(
+            (int) $template->recurrency,
+            $template->days_of_week ?? [],
+            $template->date_start ? $monday->max($template->date_start) : $monday,
+            $template->date_end ? $sunday->min($template->date_end) : $sunday,
+            $template->recurrenceAnchorDate(),
+        )->map->toDateString()->all();
+    }
+
     /**
      * @return Collection<int, CarbonImmutable>
      */

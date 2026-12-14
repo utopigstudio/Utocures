@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed } from 'vue'
 import { Link, router } from '@inertiajs/vue3'
 import { AppLayoutEmployee } from '@/layouts'
 import { ChevronLeft, ChevronRight, Calendar } from 'lucide-vue-next'
@@ -22,28 +22,7 @@ function parseLocalDate(value: string) {
   return new Date(year, month - 1, day)
 }
 
-function getWeekStart(date: Date) {
-  const weekDate = new Date(date)
-  const day = weekDate.getDay() === 0 ? 7 : weekDate.getDay()
-  weekDate.setDate(weekDate.getDate() - (day - 1))
-
-  return weekDate
-}
-
-const selectedDay = ref(parseLocalDate(props.selected_date))
-
-watch(
-  () => props.selected_date,
-  (value) => {
-    selectedDay.value = parseLocalDate(value)
-  }
-)
-
-function onChangeWeek(newDate: Date) {
-  const monday = getWeekStart(newDate)
-  selectedDay.value = monday
-  loadEventsForDay(monday)
-}
+const selectedDay = computed(() => parseLocalDate(props.selected_date))
 
 function loadEventsForDay(day: Date) {
   const year = day.getFullYear()
@@ -87,9 +66,8 @@ function loadEventsForDay(day: Date) {
       </div>
 
       <WeeklyDayCalendar
-        v-model="selectedDay"
+        :model-value="selectedDay"
         @select-day="loadEventsForDay"
-        @change-week="onChangeWeek"
       />
 
       <ul role="list" class="mt-3 flex flex-col gap-5">

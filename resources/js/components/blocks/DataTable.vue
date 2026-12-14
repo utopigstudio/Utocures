@@ -21,6 +21,7 @@ interface Props<T = any> {
   actions?: Array<string>
   inlineActions?: Array<string>
   resource?: string
+  deleteDescription?: string
   deleteRouteParams?: (payload: Record<string, any>) => string
   cardClass?: string
   striped?: boolean
@@ -402,6 +403,7 @@ function toggleRow(row: any) {
     <DeleteModal
       :show="open"
       v-if="toDelete"
+      :description="props.deleteDescription"
       :action="props.deleteRouteParams ? props.deleteRouteParams(toDelete) : defaultDeleteRoute(toDelete)"
       @deleted="open = false; toDelete = null"
       @close="open = false; toDelete = null"

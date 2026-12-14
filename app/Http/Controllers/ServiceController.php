@@ -2,9 +2,14 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Service;
-use App\Http\Requests\Service\ServiceStoreRequest;
 use App\Http\Requests\Service\ServiceIndexRequest;
+use App\Http\Requests\Service\ServiceStoreRequest;
+use App\Models\AssignedHour;
+use App\Models\AssignedHoursTemplate;
+use App\Models\AssignedService;
+use App\Models\Service;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class ServiceController extends Controller
@@ -87,7 +92,15 @@ class ServiceController extends Controller
 
     public function destroy(Service $service)
     {
-        $service->delete();
+        DB::transaction(function () use ($service): void {
+            $service = Service::whereKey($service->id)->lockForUpdate()->firstOrFail();
+            if (AssignedService::where('service_id', $service->id)->exists()
+                || AssignedHoursTemplate::withoutGlobalScopes()->where('service_id', $service->id)->exists()
+                || AssignedHour::where('service_id', $service->id)->exists()) {
+                throw ValidationException::withMessages(['service' => __('clients.service_in_use')]);
+            }
+            $service->delete();
+        });
 
         return to_route('services.index')->with('success', "Servicio {$service->name} eliminado correctamente.");
     }

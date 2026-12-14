@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'reopen_inactive' => 'No puedes reabrir el fichaje de una empleada desactivada.',
     'only_today' => 'Solo puedes iniciar el registro horario de trabajos asignados para hoy.',
     'client_summary' => 'Horas trabajadas por cliente',
     'client_summary_help' => 'Total del mes seleccionado en horas y minutos. Solo incluye fichajes finalizados.',
@@ -25,6 +26,7 @@ return [
     'clock_saved' => 'Fichaje registrado correctamente.',
     'clock_state_changed' => 'El fichaje ha cambiado. Actualiza la página antes de continuar.',
     'mode_open_record' => 'Finaliza el fichaje abierto antes de cambiar la modalidad.',
+    'reopen_mode_mismatch' => 'No puedes reabrir este fichaje porque la empleada ha cambiado de modalidad.',
 
     'title' => 'Registros de horas',
     'list_view' => 'Vista lista',

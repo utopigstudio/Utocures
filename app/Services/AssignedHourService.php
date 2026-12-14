@@ -3,90 +3,73 @@
 namespace App\Services;
 
 use App\Models\AssignedHour;
+use App\Models\AssignedHoursTemplate;
+use App\Models\Client;
 use App\Models\Employee;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class AssignedHourService
 {
-    public function __construct(private readonly AssignedHoursSchedulingService $schedulingService) {}
+    public function __construct(
+        private readonly AssignedHoursSchedulingService $schedulingService,
+        private readonly TemplateExceptions $exceptions,
+    ) {}
 
     public function update(AssignedHour $assignedHour, array $data): AssignedHour
     {
-        $this->ensureCanBeManaged($assignedHour);
-        $this->ensureEmployeeCanPerformService($data['employee_id'], $assignedHour->service_id);
-        $employee = Employee::with('availableHours')->findOrFail($data['employee_id']);
-        $scheduleData = [
-            'recurrency' => 0,
-            'days_of_week' => null,
-            'date' => $data['date'],
-            'date_start' => null,
-            'date_end' => null,
-            'time_start' => $data['time_start'],
-            'time_end' => $data['time_end'],
-        ];
+        return DB::transaction(function () use ($assignedHour, $data): AssignedHour {
+            [$client, $template, $hour] = $this->lockVisit($assignedHour, $data['employee_id']);
+            if ($hour->employee_id === $data['employee_id'] && $hour->date->toDateString() === $data['date']
+                && $hour->time_start->format('H:i') === $data['time_start'] && $hour->time_end->format('H:i') === $data['time_end']) {
+                return $hour;
+            }
 
-        if (! $this->schedulingService->hasAvailability($employee, $scheduleData)) {
-            throw ValidationException::withMessages([
-                'employee_id' => __('clients.schedule_employee_outside_availability'),
-            ]);
-        }
+            $this->schedulingService->ensureTemplateCanBeAssigned(
+                $client,
+                [...$data, 'recurrency' => 0, 'service_id' => $hour->service_id],
+                $template, $hour,
+            );
 
-        if ($this->schedulingService->hasConflict(
-            employeeId: $data['employee_id'],
-            data: $scheduleData,
-            ignoreTemplateId: $assignedHour->assigned_hours_template_id,
-            ignoreAssignedHourId: $assignedHour->id,
-        )) {
-            throw ValidationException::withMessages([
-                'time_start' => __('employees.assigned_hour_overlap'),
-            ]);
-        }
+            if ((int) $template->recurrency === 0) {
+                $template->fill($data)->saveQuietly();
+            } else {
+                $this->exceptions->record($template, $hour, deleted: false);
+            }
+            $hour->update($data);
 
-        return DB::transaction(function () use ($assignedHour, $data) {
-            $assignedHour->update([
-                'employee_id' => $data['employee_id'],
-                'date' => $data['date'],
-                'time_start' => $data['time_start'],
-                'time_end' => $data['time_end'],
-            ]);
-
-            return $assignedHour->refresh();
+            return $hour->refresh();
         });
     }
 
     public function delete(AssignedHour $assignedHour): void
     {
-        $this->ensureCanBeManaged($assignedHour);
-
-        DB::transaction(function () use ($assignedHour) {
-            AssignedHour::query()
-                ->whereKey($assignedHour->id)
-                ->delete();
+        DB::transaction(function () use ($assignedHour): void {
+            [, $template, $hour] = $this->lockVisit($assignedHour);
+            if ((int) $template->recurrency > 0) {
+                $this->exceptions->record($template, $hour, deleted: true);
+            }
+            $hour->delete();
+            if ((int) $template->recurrency === 0 && ! $template->assignedHours()->exists()) {
+                $template->delete();
+            }
         });
     }
 
-    private function ensureCanBeManaged(AssignedHour $assignedHour): void
+    /** @return array{Client, AssignedHoursTemplate, AssignedHour} */
+    private function lockVisit(AssignedHour $visit, ?string $newEmployeeId = null): array
     {
-        if ($assignedHour->timeRecords()->exists()) {
+        $client = Client::whereKey($visit->client_id)->lockForUpdate()->firstOrFail();
+        $template = AssignedHoursTemplate::withoutGlobalScopes()->lockForUpdate()->findOrFail($visit->assigned_hours_template_id);
+        Employee::whereKey(array_filter([$visit->employee_id, $newEmployeeId]))->orderBy('id')->lockForUpdate()->get();
+        $hour = $template->assignedHours()->where('employee_id', $visit->employee_id)->lockForUpdate()->findOrFail($visit->id);
+
+        if ($hour->timeRecords()->exists()) {
             throw ValidationException::withMessages([
                 'date' => __('employees.assigned_hour_locked'),
             ]);
         }
-    }
 
-    private function ensureEmployeeCanPerformService(string $employeeId, string $serviceId): void
-    {
-        $canPerformService = Employee::query()
-            ->whereKey($employeeId)
-            ->whereHas('user', fn ($query) => $query->where('is_active', true))
-            ->whereHas('services', fn ($query) => $query->where('services.id', $serviceId))
-            ->exists();
-
-        if (! $canPerformService) {
-            throw ValidationException::withMessages([
-                'employee_id' => __('employees.assigned_hour_employee_service_mismatch'),
-            ]);
-        }
+        return [$client, $template, $hour];
     }
 }

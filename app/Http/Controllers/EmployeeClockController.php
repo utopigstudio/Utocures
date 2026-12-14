@@ -28,7 +28,7 @@ class EmployeeClockController extends Controller
         $data = $request->validated();
         DB::transaction(function () use ($request, $data): void {
             $employee = Employee::whereKey($request->user()->employee->id)->lockForUpdate()->firstOrFail();
-            abort_unless($employee->time_record_mode === Employee::TIME_RECORD_FREE, 403);
+            abort_unless($employee->user->is_active && $employee->time_record_mode === Employee::TIME_RECORD_FREE, 403);
             $active = $employee->timeRecords()->whereNull('time_out')->first();
             $now = now();
             if ($data['action'] === 'in') {
@@ -46,10 +46,10 @@ class EmployeeClockController extends Controller
                 $record->update(['date_out' => $now->toDateString(), 'time_out' => $now->format('H:i:s')]);
             }
             if (! empty($data['location'])) {
-                $record->locations()->create([
-                    'event_type' => $data['action'] === 'in' ? EmployeeTimeRecordLocation::EVENT_IN : EmployeeTimeRecordLocation::EVENT_OUT,
-                    ...$data['location'],
-                ]);
+                $record->locations()->updateOrCreate(
+                    ['event_type' => $data['action'] === 'in' ? EmployeeTimeRecordLocation::EVENT_IN : EmployeeTimeRecordLocation::EVENT_OUT],
+                    ['accuracy_meters' => null, 'position_captured_at' => null, ...$data['location']],
+                );
             }
         });
 

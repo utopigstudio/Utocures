@@ -11,15 +11,21 @@ use App\Http\Requests\Client\ClientStoreRequest;
 use App\Http\Requests\Contract\ContractIndexRequest;
 use App\Http\Requests\Invoice\InvoiceIndexRequest;
 use App\Http\Requests\Note\NoteIndexRequest;
+use App\Models\AssignedHoursTemplate;
 use App\Models\Budget;
 use App\Models\Characteristic;
 use App\Models\Client;
 use App\Models\Contract;
 use App\Models\Country;
+use App\Models\Employee;
 use App\Models\Gender;
 use App\Models\Note;
 use App\Models\Service;
 use App\Services\AssignedHoursSchedulingService;
+use App\Services\RecurrenceCalculator;
+use App\Services\ScheduleImpactService;
+use App\Services\TemplateExceptions;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -40,7 +46,7 @@ class ClientController extends Controller
 
     private const LIST_BUDGETS_FIELDS = ['id', 'client_name', 'status', 'created_at', 'subtotal', 'discount', 'total'];
 
-    private const RELATION_FIELDS = ['services', 'characteristics'];
+    private const RELATION_FIELDS = ['services', 'characteristics', 'schedule_confirmation'];
 
     public function index(ClientIndexRequest $request)
     {
@@ -73,7 +79,7 @@ class ClientController extends Controller
         ]);
     }
 
-    public function show(Client $client): Response
+    public function show(Client $client, RecurrenceCalculator $calculator): Response
     {
         return Inertia::render('clients/View', [
             'client' => fn () => $client->load([
@@ -86,8 +92,10 @@ class ClientController extends Controller
             'assigned_hours_templates' => fn () => $client->assignedHoursTemplates()->with([
                 'service',
                 'employee:id,phone,user_id',
-                'employee.user:id,name,email,avatar',
-            ])->get(),
+                'employee.user:id,name,email,avatar,is_active',
+            ])->get()->each(function (AssignedHoursTemplate $template) use ($calculator): void {
+                $template->current_week_dates = $calculator->currentWeekDates($template);
+            }),
         ]);
     }
 
@@ -257,9 +265,11 @@ class ClientController extends Controller
         return to_route('clients.index')->with('success', "Cliente {$client->name} creado correctamente.");
     }
 
-    public function update(ClientStoreRequest $request, Client $client)
+    public function update(ClientStoreRequest $request, Client $client, ScheduleImpactService $impact)
     {
-        DB::transaction(function () use ($client, $request) {
+        DB::transaction(function () use ($client, $request, $impact) {
+            $client = Client::whereKey($client->id)->lockForUpdate()->firstOrFail();
+            $impact->confirmServiceRemoval($client, $request->validated('services') ?? [], $request->validated('schedule_confirmation'));
             $data = $request->safe()->except([...self::RELATION_FIELDS, 'use_billing_recipient']);
             if ($request->has('use_billing_recipient')) {
                 $data['billing_recipient'] = $request->boolean('use_billing_recipient') ? $request->validated('billing_recipient') : null;
@@ -285,6 +295,15 @@ class ClientController extends Controller
     public function destroy(Client $client)
     {
         DB::transaction(function () use ($client) {
+            $client = Client::whereKey($client->id)->lockForUpdate()->firstOrFail();
+            $now = CarbonImmutable::now();
+            $upcoming = $client->assignedHours()->where(function ($query) use ($now) {
+                $query->where('date', '>', $now->toDateString())
+                    ->orWhere(fn ($today) => $today->where('date', $now->toDateString())->where('time_start', '>=', $now->format('H:i:s')));
+            });
+            (clone $upcoming)->lockForUpdate()->get(['id']);
+            $upcoming->whereDoesntHave('timeRecords')->delete();
+
             if ($client->user) {
                 $client->user->deactivate();
             }
@@ -300,10 +319,13 @@ class ClientController extends Controller
         Client $client,
         AssignedHoursSchedulingService $schedulingService,
     ) {
-        $data = $schedulingService->normalizeTemplateData($request->validated());
-        $schedulingService->ensureTemplateCanBeAssigned($client, $data);
-
-        DB::transaction(fn () => $client->assignedHoursTemplates()->create($data));
+        DB::transaction(function () use ($client, $request, $schedulingService): void {
+            Client::whereKey($client->id)->lockForUpdate()->firstOrFail();
+            Employee::whereKey($request->validated('employee_id'))->lockForUpdate()->firstOrFail();
+            $data = $schedulingService->normalizeTemplateData($request->validated());
+            $schedulingService->ensureTemplateCanBeAssigned($client, $data);
+            $client->assignedHoursTemplates()->create($data);
+        });
 
         return back()->with('success', 'Plantilla de horario creada correctamente');
     }
@@ -314,40 +336,28 @@ class ClientController extends Controller
         string $template,
         AssignedHoursSchedulingService $schedulingService,
     ) {
-        $hourTemplate = $client->assignedHoursTemplates()->findOrFail($template);
-        $hourTemplate->scheduleOriginalAttributes = $hourTemplate->getRawOriginal();
-        $data = $schedulingService->normalizeTemplateData($request->validated(), $hourTemplate);
-        $schedulingService->ensureTemplateCanBeAssigned($client, $data, $hourTemplate);
-
-        DB::transaction(fn () => $hourTemplate->update($data));
+        DB::transaction(function () use ($client, $request, $template, $schedulingService): void {
+            Client::whereKey($client->id)->lockForUpdate()->firstOrFail();
+            $hourTemplate = $client->assignedHoursTemplates()->lockForUpdate()->findOrFail($template);
+            Employee::whereKey([$hourTemplate->employee_id, $request->validated('employee_id')])->orderBy('id')->lockForUpdate()->get();
+            $hourTemplate->scheduleOriginalAttributes = $hourTemplate->getRawOriginal();
+            $data = $schedulingService->normalizeTemplateData($request->validated(), $hourTemplate);
+            $schedulingService->ensureTemplateCanBeAssigned($client, $data, $hourTemplate);
+            $hourTemplate->update($data);
+        });
 
         return back()->with('success', 'Plantilla de horario actualizada correctamente');
     }
 
-    public function destroyAssignedHourTemplate(Client $client, string $template)
+    public function destroyAssignedHourTemplate(Client $client, string $template, TemplateExceptions $exceptions)
     {
-        $hourTemplate = $client->assignedHoursTemplates()->findOrFail($template);
-
-        $originalDateStart = $hourTemplate->date_start;
-        if (! $originalDateStart) {
-            $firstAssignedHour = $hourTemplate->assignedHours()->orderBy('date', 'asc')->first();
-            if ($firstAssignedHour) {
-                $originalDateStart = $firstAssignedHour->date;
-            }
-        }
-
-        DB::transaction(function () use ($hourTemplate, $originalDateStart) {
-            if (! $originalDateStart || ! $originalDateStart->lessThan(today())) {
-                if ($hourTemplate->assignedHours()->whereHas('timeRecords')->exists()) {
-                    throw ValidationException::withMessages([
-                        'date_start' => __('employees.assigned_hour_locked'),
-                    ]);
-                }
-
-                $hourTemplate->assignedHours()->delete();
-                $hourTemplate->delete();
-
-                return;
+        DB::transaction(function () use ($client, $template, $exceptions): void {
+            Client::whereKey($client->id)->lockForUpdate()->firstOrFail();
+            $hourTemplate = $client->assignedHoursTemplates()->lockForUpdate()->findOrFail($template);
+            Employee::whereKey($hourTemplate->employee_id)->lockForUpdate()->first();
+            $hourTemplate->assignedHours()->where('date', '>=', today()->toDateString())->lockForUpdate()->get(['id']);
+            if ((int) $hourTemplate->recurrency > 0) {
+                $exceptions->separateVisits($hourTemplate, $exceptions->forTemplate($hourTemplate)['hour_ids']);
             }
 
             $yesterday = today()->subDay();
@@ -359,6 +369,12 @@ class ClientController extends Controller
             }
 
             $futureHours->delete();
+            if (! $hourTemplate->date_start?->lessThan(today()) && ! $hourTemplate->assignedHours()->exists()) {
+                $hourTemplate->delete();
+
+                return;
+            }
+
             $hourTemplate->forceFill([
                 'date_end' => $yesterday->toDateString(),
                 'generated_until' => $yesterday->toDateString(),

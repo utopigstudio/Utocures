@@ -28,7 +28,7 @@ const employeeId = ref<string | undefined>(props.hourTemplate?.employee_id ?? un
 const timeStart = ref<string | undefined>(props.hourTemplate?.time_start ?? undefined)
 const timeEnd = ref<string | undefined>(props.hourTemplate?.time_end ?? undefined)
 const recurrency = ref<string | number>(props.hourTemplate?.recurrency ?? '1')
-const daysOfWeek = ref<(string | number)[] | undefined>(props.hourTemplate?.days_of_week ?? [])
+const daysOfWeek = ref<(string | number)[]>(props.hourTemplate?.days_of_week?.map(String) ?? [])
 const date = ref<string | undefined>(props.hourTemplate?.date ?? undefined)
 const dateStart = ref<string | undefined>(props.hourTemplate?.date_start ?? undefined)
 const dateEnd = ref<string | undefined>(props.hourTemplate?.date_end ?? undefined)
@@ -37,10 +37,11 @@ const isEdit = computed(() => props.hourTemplate?.id !== undefined)
 const { t } = useI18n()
 const today = format(new Date(), 'yyyy-MM-dd')
 
-const serviceOptions: SelectOption[] = props.services.map((service) => ({
-    label: service.name,
-    value: service.id,
-  }))
+const serviceOptions = computed<SelectOption[]>(() => props.services.map((service) => ({
+  label: service.name,
+  value: service.id,
+})))
+const hasAssignedService = computed(() => props.services.some((service) => service.id === serviceId.value))
 
 const recurrencyOptions: SelectOption[] = [
   { label: t('layout.once'), value: '0' },
@@ -65,7 +66,7 @@ watch(() => props.hourTemplate, (newVal) => {
   timeStart.value = newVal.time_start
   timeEnd.value = newVal.time_end
   recurrency.value = newVal.recurrency
-  daysOfWeek.value = newVal.days_of_week
+  daysOfWeek.value = newVal.days_of_week?.map(String) ?? []
   date.value = newVal.date
   dateStart.value = newVal.date_start
   dateEnd.value = newVal.date_end
@@ -99,7 +100,7 @@ const resetForm = () => {
     <DialogContent class="w-full max-w-lg sm:max-w-xl md:max-w-2xl lg:max-w-3xl max-h-[90vh] overflow-y-auto" :showCloseButton="false">
       <Form
         :method="isEdit ? 'put' : 'post'"
-        :action="isEdit ? route('clients.assigned-hours-templates.update', {client: props.parentId, template: props.hourTemplate?.id}) :  route('clients.assigned-hours-templates.store', {id: props.parentId})  "
+        :action="isEdit ? route('clients.assigned-hours-templates.update', { client: props.parentId, template: props.hourTemplate?.id }) : route('clients.assigned-hours-templates.store', { client: props.parentId })"
         reset-on-success
         :options="{
           preserveScroll: true
@@ -118,6 +119,15 @@ const resetForm = () => {
           </VisuallyHidden>
         </DialogHeader>
         <DialogDescription>
+          <p v-if="isEdit && !props.services.length" class="mb-4 text-sm text-amber-700">
+            {{ $t('clients.missing_schedule_service') }}
+          </p>
+          <p v-else-if="isEdit && !hasAssignedService" class="mb-4 text-sm text-amber-700">
+            {{ $t('clients.schedule_service_not_assigned') }}
+          </p>
+          <p v-else-if="isEdit && recurrency != '0'" class="mb-4 text-sm text-blue-gray-600">
+            {{ $t('clients.edit_series_help') }}
+          </p>
           <div class="grid grid-cols-12 gap-4">
             <Select
               name="service_id"
@@ -216,6 +226,7 @@ const resetForm = () => {
           </div>
           <div class="leading-7 font-medium text-blue-gray-900 mt-6">
             <ListEmployees
+              v-if="hasAssignedService"
               name="employee_id"
               :label="$t('clients.select_employee')"
               :model-value="employeeId"
@@ -240,7 +251,8 @@ const resetForm = () => {
           <ButtonDelete
             v-if="props.hourTemplate?.id"
             :action="route('clients.assigned-hours-templates.destroy', { client: props.parentId, template: props.hourTemplate?.id })"
-            @deleted="() => { emit('close'); resetForm(); }"
+            :description="Number(props.hourTemplate.recurrency) > 0 ? $t('clients.delete_template_warning') : undefined"
+            @deleted="() => { emit('deleted'); emit('close'); resetForm(); }"
             class="has-[>svg]:px-6 bg-red-700 hover:bg-red-600 text-white"
           >
             <Trash2 class="size-4 text-white" />
@@ -249,6 +261,7 @@ const resetForm = () => {
           <div class="flex gap-6 ml-auto">
             <DialogClose as-child>
               <Button 
+                type="button"
                 class="text-blue-gray-600 border-blue-gray-500 border-2 px-6"
                 variant="outline" 
                 @click="
@@ -263,7 +276,7 @@ const resetForm = () => {
                 {{ $t('layout.cancel') }}
               </Button>
             </DialogClose>
-            <Button type="submit" :disabled="processing" class="has-[>svg]:px-6">
+            <Button type="submit" :disabled="processing || !hasAssignedService || !employeeId" class="has-[>svg]:px-6">
               <Save class="size-4 text-white" />
               {{ isEdit ? $t('clients.save_changes') : $t('clients.save_service') }}
             </Button>

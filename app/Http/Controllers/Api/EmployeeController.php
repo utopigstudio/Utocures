@@ -8,52 +8,22 @@ use App\Models\AssignedHoursTemplate;
 use App\Models\Employee;
 use App\Models\EmployeeStatusPeriod;
 use App\Services\AssignedHoursSchedulingService;
-use App\Services\RecurrenceCalculator;
-use Carbon\Carbon;
-use Illuminate\Support\Collection;
+use Illuminate\Http\JsonResponse;
 
 class EmployeeController extends Controller
 {
-    public function __construct(
-        private readonly AssignedHoursSchedulingService $schedulingService,
-        private readonly RecurrenceCalculator $recurrenceCalculator,
-    ) {}
+    public function __construct(private readonly AssignedHoursSchedulingService $schedulingService) {}
 
-    public function index(EmployeeIndexRequest $request)
+    public function index(EmployeeIndexRequest $request): JsonResponse
     {
         $data = $request->validated();
-
-        $daysOfWeek = $data['days_of_week'] ?? [];
         $assignedHourId = $data['assigned_hour_id'] ?? null;
         $eventId = $data['event_id'] ?? null;
-        $recurrency = $data['recurrency'] ?? null;
-        $serviceId = $data['service_id'] ?? null;
-        $timeStart = Carbon::parse($data['time_start'])->format('H:i');
-        $timeEnd = Carbon::parse($data['time_end'])->format('H:i');
-        $date = isset($data['date']) ? Carbon::parse($data['date'])->toDateString() : null;
-        $dateStart = isset($data['date_start']) ? Carbon::parse($data['date_start'])->toDateString() : Carbon::now()->toDateString();
-        $dateEnd = isset($data['date_end']) ? Carbon::parse($data['date_end'])->toDateString() : null;
-        $occurrenceWindows = $this->buildOccurrenceTimeWindows(
-            recurrency: $recurrency,
-            daysOfWeek: $daysOfWeek,
-            timeStart: $timeStart,
-            timeEnd: $timeEnd,
-            date: $date,
-            dateStart: $dateStart,
-            dateEnd: $dateEnd,
-        );
-        $statusCheckStart = $occurrenceWindows->min('start_at');
-        $statusCheckEnd = $occurrenceWindows->max('end_at');
-        $scheduleData = [
-            'recurrency' => (int) $recurrency,
-            'days_of_week' => $daysOfWeek,
-            'time_start' => $timeStart,
-            'time_end' => $timeEnd,
-            'date' => $date,
-            'date_start' => $dateStart,
-            'recurrence_anchor_date' => $dateStart,
-            'date_end' => $dateEnd,
-        ];
+        $existing = $eventId && ! $assignedHourId ? AssignedHoursTemplate::find($eventId) : null;
+        $scheduleData = $this->schedulingService->normalizeTemplateData($data, $existing);
+        $this->schedulingService->ensureOccurrenceExists($scheduleData);
+        [$statusCheckStart, $statusCheckEnd] = $this->schedulingService->statusRange($scheduleData);
+        $serviceId = $data['service_id'];
 
         $employees = Employee::select(['id', 'user_id', 'phone'])
             ->with([
@@ -64,6 +34,7 @@ class EmployeeController extends Controller
                     ->where('end_at', '>', $statusCheckStart)
                     ->orderBy('start_at'),
             ])
+            ->where('time_record_mode', Employee::TIME_RECORD_WORK)
             ->whereHas('user', function ($q) {
                 $q->where('is_active', true);
             })
@@ -77,9 +48,11 @@ class EmployeeController extends Controller
         );
         $employees = $employees
             ->values()
-            ->map(function (Employee $employee) use ($occurrenceWindows, $scheduleData, $conflicts) {
+            ->map(function (Employee $employee) use ($scheduleData, $conflicts) {
                 /** @var EmployeeStatusPeriod|null $blockingPeriod */
-                $blockingPeriod = $this->findFirstBlockingStatusPeriod($employee->statusPeriods, $occurrenceWindows);
+                $blockingPeriod = $employee->statusPeriods->first(
+                    fn (EmployeeStatusPeriod $period) => $this->schedulingService->overlapsPeriod($scheduleData, $period)
+                );
 
                 $employeeConflicts = $conflicts->get($employee->id, collect())->values();
                 $unavailableDays = $this->schedulingService->unavailableDays($employee, $scheduleData);
@@ -91,7 +64,8 @@ class EmployeeController extends Controller
                     'id' => $employee->id,
                     'phone' => $employee->phone,
                     'user' => $employee->user,
-                    'is_selectable' => $unavailableDays === [] && $employeeConflicts->isEmpty(),
+                    'is_selectable' => $unavailableDays === [] && $employeeConflicts->isEmpty()
+                        && ($scheduleData['recurrency'] !== 0 || ! $blockingPeriod),
                     'unavailability_reason' => $blockingPeriod
                         ? $this->formatUnavailabilityReason($blockingPeriod)
                         : null,
@@ -104,97 +78,6 @@ class EmployeeController extends Controller
             'data' => $employees->where('is_selectable', true)->values(),
             'unavailable' => $employees->where('is_selectable', false)->values(),
         ]);
-    }
-
-    private function buildOccurrenceTimeWindows(
-        string $recurrency,
-        array $daysOfWeek,
-        string $timeStart,
-        string $timeEnd,
-        ?string $date,
-        string $dateStart,
-        ?string $dateEnd,
-    ): Collection {
-        if ($recurrency === '0' && $date) {
-            return collect([[
-                'start_at' => Carbon::parse("{$date} {$timeStart}"),
-                'end_at' => Carbon::parse("{$date} {$timeEnd}"),
-            ]]);
-        }
-
-        $baseStart = Carbon::parse($dateStart);
-        $baseEnd = $dateEnd
-            ? Carbon::parse($dateEnd)
-            : $baseStart->copy()->addDays(AssignedHoursTemplate::DAYS_GENERATE);
-        $selectedDays = collect($daysOfWeek)
-            ->map(fn ($day) => (int) $day)
-            ->unique()
-            ->values();
-
-        if ($selectedDays->isEmpty()) {
-            return collect([[
-                'start_at' => Carbon::parse($baseStart->format('Y-m-d')." {$timeStart}"),
-                'end_at' => Carbon::parse($baseStart->format('Y-m-d')." {$timeEnd}"),
-            ]]);
-        }
-
-        $occurrences = $this->buildRecurrentOccurrenceTimeWindows(
-            daysOfWeek: $daysOfWeek,
-            timeStart: $timeStart,
-            timeEnd: $timeEnd,
-            rangeStart: $baseStart->toDateString(),
-            rangeEnd: $baseEnd->toDateString(),
-            anchorDateStart: $baseStart->toDateString(),
-            recurrency: $recurrency,
-        );
-
-        if ($occurrences->isNotEmpty()) {
-            return $occurrences;
-        }
-
-        return collect([[
-            'start_at' => Carbon::parse($baseStart->format('Y-m-d')." {$timeStart}"),
-            'end_at' => Carbon::parse($baseStart->format('Y-m-d')." {$timeEnd}"),
-        ]]);
-    }
-
-    private function buildRecurrentOccurrenceTimeWindows(
-        array $daysOfWeek,
-        string $timeStart,
-        string $timeEnd,
-        string $rangeStart,
-        string $rangeEnd,
-        string $anchorDateStart,
-        string $recurrency,
-    ): Collection {
-        return $this->recurrenceCalculator
-            ->dates(
-                recurrency: (int) $recurrency,
-                daysOfWeek: $daysOfWeek,
-                rangeStart: $rangeStart,
-                rangeEnd: $rangeEnd,
-                anchorDate: $anchorDateStart,
-            )
-            ->map(fn ($candidate) => [
-                'start_at' => Carbon::parse($candidate->format('Y-m-d')." {$timeStart}"),
-                'end_at' => Carbon::parse($candidate->format('Y-m-d')." {$timeEnd}"),
-            ]);
-    }
-
-    private function findFirstBlockingStatusPeriod(Collection $periods, Collection $occurrenceWindows): ?EmployeeStatusPeriod
-    {
-        foreach ($occurrenceWindows as $window) {
-            /** @var EmployeeStatusPeriod|null $blockingPeriod */
-            $blockingPeriod = $periods->first(function (EmployeeStatusPeriod $period) use ($window) {
-                return $window['start_at']->lt($period->end_at) && $window['end_at']->gt($period->start_at);
-            });
-
-            if ($blockingPeriod) {
-                return $blockingPeriod;
-            }
-        }
-
-        return null;
     }
 
     private function formatUnavailabilityReason(EmployeeStatusPeriod $period): string
